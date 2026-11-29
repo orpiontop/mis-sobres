@@ -229,15 +229,15 @@ function modelo_() {
   sobres.forEach(function (s, i) { if (!PALETA_[s.color]) s.color = 'c' + (i % 8 + 1); s.hex = PALETA_[s.color]; });
   function mensualEn(s, k) { var c = (s.cambios || []).slice().sort(function (a, b) { return a.c - b.c; }); if (!c.length) return 0; var v = c[0].m; c.forEach(function (x) { if (x.c <= k) v = x.m; }); return v; }
   function delMes(s, k) {
-    var r = { asig: k >= ini ? mensualEn(s, k) : 0, g: 0, i: 0, tin: 0, tout: 0, c: 0, aj: 0 };
+    var r = { asig: k >= ini ? mensualEn(s, k) : 0, g: 0, i: 0, tin: 0, tout: 0, c: 0, aj: 0, sa: 0 };
     movs.forEach(function (m) {
       if (m.k !== k) return;
       if (m.tipo === 'traspaso') { if (m.sobre === s.id) r.tout += m.importe; if (m.destino === s.id) r.tin += m.importe; return; }
       if (m.sobre !== s.id) return;
       if (m.tipo === 'gasto') r.g += m.importe; else if (m.tipo === 'ingreso') r.i += m.importe;
-      else if (m.tipo === 'colchon') r.c += m.importe; else if (m.tipo === 'ajuste') r.aj += m.importe;
+      else if (m.tipo === 'colchon') r.c += m.importe; else if (m.tipo === 'ajuste') { if (m.extra && m.extra.sobrante) r.sa += m.importe; else r.aj += m.importe; }
     });
-    r.disp = r.asig + r.i + r.aj + r.tin - r.tout + r.c; r.queda = r.disp - r.g; r.neto = r.asig + r.i + r.aj + r.tin - r.tout - r.g;
+    r.disp = r.asig + r.i + r.aj + r.tin - r.tout + r.c; r.queda = r.disp - r.g; r.neto = r.asig + r.i + r.aj + r.sa + r.tin - r.tout - r.g;
     return r;
   }
   function totalHasta(s, k) { var t = 0; for (var j = ini; j <= k; j++) t += delMes(s, j).neto; return t; }

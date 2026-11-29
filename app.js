@@ -115,19 +115,19 @@ function primero(){var c=typeof S.cfg.inicio==="number"?S.cfg.inicio:ahora();ret
 function mensualEn(s,idx){var c=(s.cambios||[]).slice().sort(function(a,b){return a.c-b.c;});if(!c.length)return 0;var v=c[0].m;for(var i=0;i<c.length;i++){if(c[i].c<=idx)v=c[i].m;}return v;}
 /* Datos de un sobre en el mes k: asignado, gastado, añadido, movido y colchón usado. */
 function delMes(s,k){
-  var r={asig:k>=primero()?mensualEn(s,k):0,g:0,i:0,tin:0,tout:0,c:0,aj:0};
+  var r={asig:k>=primero()?mensualEn(s,k):0,g:0,i:0,tin:0,tout:0,c:0,aj:0,sa:0};
   S.movs.forEach(function(m){
     if(idxDe(m.fecha)!==k)return;
     if(m.tipo==="traspaso"){if(m.sobre===s.id)r.tout+=m.importe;if(m.destino===s.id)r.tin+=m.importe;return;}
     if(m.sobre!==s.id)return;
-    if(m.tipo==="gasto")r.g+=m.importe;else if(m.tipo==="ingreso")r.i+=m.importe;else if(m.tipo==="colchon")r.c+=m.importe;else if(m.tipo==="ajuste")r.aj+=m.importe;
+    if(m.tipo==="gasto")r.g+=m.importe;else if(m.tipo==="ingreso")r.i+=m.importe;else if(m.tipo==="colchon")r.c+=m.importe;else if(m.tipo==="ajuste"){if(m.extra&&m.extra.sobrante)r.sa+=m.importe;else r.aj+=m.importe;}
   });
   r.disp=r.asig+r.i+r.aj+r.tin-r.tout+r.c;r.queda=r.disp-r.g;
   return r;
 }
 function calc(s){
   var now=ahora(),ini=primero(),total=0,cur=null;
-  for(var k=ini;k<=now;k++){var d=delMes(s,k);total+=d.asig+d.i+d.aj+d.tin-d.tout-d.g;if(k===now)cur=d;}
+  for(var k=ini;k<=now;k++){var d=delMes(s,k);total+=d.asig+d.i+d.aj+d.sa+d.tin-d.tout-d.g;if(k===now)cur=d;}
   return {mes:cur.asig,disp:cur.disp,gastado:cur.g,queda:cur.queda,total:total,colchon:total-cur.queda};
 }
 function porTipo(t){return S.sobres.filter(function(s){return s.tipo===t;});}
@@ -728,6 +728,11 @@ function abrirAj(){
     var c=calc(x),v=x.tipo==="gasto"?c.queda:c.total,f=el("div","reprow"),l=el("span",null,x.nombre+(x.tipo==="gasto"?" (queda este mes)":"")),i=el("input");
     i.type="text";i.inputMode="decimal";i.className="asal";i.dataset.id=x.id;i.dataset.orig=String(r2(v));i.value=fmtImp(v);i.setAttribute("aria-label","Dinero que tienes ahora en "+x.nombre);
     f.appendChild(l);f.appendChild(i);sb.appendChild(f);
+    if(x.tipo==="gasto"){
+      var f2=el("div","reprow"),l2=el("span","note","↳ Sobrantes de otros meses"),i2=el("input");
+      i2.type="text";i2.inputMode="decimal";i2.className="asob";i2.dataset.id=x.id;i2.dataset.orig=String(r2(c.colchon));i2.value=fmtImp(c.colchon);i2.setAttribute("aria-label","Sobrantes de otros meses de "+x.nombre);
+      f2.appendChild(l2);f2.appendChild(i2);sb.appendChild(f2);
+    }
   });
   var rb=$("aReparto");rb.textContent="";
   repartoActual().forEach(function(x){var f=el("div","reprow"),l=el("span",null,x[0].nombre),i=el("input");i.type="text";i.inputMode="decimal";i.className="arep";i.dataset.id=x[0].id;i.value=String(x[1]).replace(".",",");i.setAttribute("aria-label","Porcentaje del dinero extra para "+x[0].nombre);i.addEventListener("input",sumaRep);f.appendChild(l);f.appendChild(i);rb.appendChild(f);});
@@ -812,6 +817,10 @@ function guardarAj(ev){
   Array.prototype.forEach.call(document.querySelectorAll(".asal"),function(i){
     if(!i.value.trim())return;var v=num(i.value);if(!isFinite(v)){err="Revisa lo que tienes ahora en cada sobre.";return;}
     var d=r2(v-(+i.dataset.orig));if(Math.abs(d)>=0.01)ajustes.push({t:"add",mov:{id:uid("m"),tipo:"ajuste",importe:d,sobre:i.dataset.id,sobreNombre:nombreSobre(i.dataset.id),nota:"Ajuste de saldo",etiqueta:"",fecha:hoyStr(),ts:Date.now()}});
+  });
+  Array.prototype.forEach.call(document.querySelectorAll(".asob"),function(i){
+    if(!i.value.trim())return;var v=num(i.value);if(!isFinite(v)){err="Revisa los sobrantes de cada sobre.";return;}
+    var d=r2(v-(+i.dataset.orig));if(Math.abs(d)>=0.01)ajustes.push({t:"add",mov:{id:uid("m"),tipo:"ajuste",importe:d,sobre:i.dataset.id,sobreNombre:nombreSobre(i.dataset.id),nota:"Ajuste de sobrantes",etiqueta:"",fecha:hoyStr(),ts:Date.now(),extra:{sobrante:true}}});
   });
   var rep={},tRep=sumaRep();
   Array.prototype.forEach.call(document.querySelectorAll(".arep"),function(i){var v=num(i.value);if(v>0)rep[i.dataset.id]=v;});

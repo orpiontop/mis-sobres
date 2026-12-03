@@ -307,6 +307,22 @@ details.tabla td.r,details.tabla th.r{text-align:right;font-variant-numeric:tabu
   <input id="aRestore" type="file" accept=".json,application/json" class="sr">
   <h3>Apariencia</h3>
   <div class="field"><label for="aTema">Tema</label><select id="aTema"><option value="auto">Automático (como el móvil)</option><option value="claro">Claro</option><option value="oscuro">Oscuro</option></select></div>
+  <div id="proBox" hidden>
+  <h3>Sincronización Pro (privada)</h3>
+  <p class="note" style="margin:0">Lo que apuntas sale al instante en tu móvil, iPad y PC. Se cifra en tu dispositivo con tu clave secreta: nadie más puede leerlo, ni Google.</p>
+  <div id="proOff" class="sec">
+    <div class="field"><label for="proEmail">Correo</label><input id="proEmail" type="email" autocomplete="username" autocapitalize="off" spellcheck="false"></div>
+    <div class="field"><label for="proPw">Contraseña de la cuenta</label><input id="proPw" type="password" autocomplete="current-password"></div>
+    <div class="field"><label for="proClave">Clave secreta (cifra tus datos)</label><input id="proClave" type="password" autocomplete="off">
+      <span class="note">Apúntala en un sitio seguro. Es la misma en todos tus dispositivos y si la pierdes no se puede recuperar.</span></div>
+    <div class="acts"><button class="btn" type="button" id="proEntrar">Entrar</button><button class="btn primary" type="button" id="proCrear">Crear cuenta</button></div>
+  </div>
+  <div id="proOn" class="sec" hidden>
+    <p id="proQuien" style="margin:0"></p><p class="note" id="proEstado" style="margin:0"></p>
+    <div class="acts"><button class="btn" type="button" id="proSalir">Desconectar este dispositivo</button></div>
+  </div>
+  <p class="note" id="proMsg" role="status"></p><div class="err" id="proErr" role="alert"></div>
+  </div>
   <h3>Conexión con Drive</h3>
   <div class="field"><label for="aUrl">Dirección de tu hoja de Google</label><input id="aUrl" type="text" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" autocapitalize="off" spellcheck="false">
     <span class="note" id="aUrlEstado"></span></div>
@@ -335,6 +351,7 @@ details.tabla td.r,details.tabla th.r{text-align:right;font-variant-numeric:tabu
 </div></div>
 
 <div class="toast" id="toast" role="status"><span id="toastTxt"></span><button type="button" id="toastBtn">Deshacer</button></div>
+<script src="firebase-config.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

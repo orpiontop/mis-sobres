@@ -7,7 +7,7 @@ var COLORES=[["c1","Azul"],["c2","Naranja"],["c3","Aguamarina"],["c4","Amarillo"
 var K="mis-sobres-app-v1",KT="mis-sobres-tema";
 var S={sobres:[],movs:[],cfg:{inicio:null,cobro:425,rapidos:[]},cola:[],url:"",sinc:0,
        tipo:"gasto",ultimo:null,ciclo:null,confirm:null,subiendo:false,fallo:false,
-       imp:{mov:"",tr:"",sal:""},editando:null,fijosHechos:[],fijEdit:[],parteTocada:false,salPersona:"",trModo:"mover",trSobre:null,rapEdit:[]};
+       imp:{mov:"",tr:"",sal:""},pro:null,colaPro:[],vistos:{},proEstado:"",editando:null,fijosHechos:[],fijEdit:[],parteTocada:false,salPersona:"",trModo:"mover",trSobre:null,rapEdit:[]};
 
 /* ---------- fechas: el mes empieza el antepenúltimo día ---------- */
 function pad(n){return n<10?"0"+n:""+n;}
@@ -56,13 +56,15 @@ function limpiaReparto(o){var r={};if(o&&typeof o==="object"&&!Array.isArray(o))
 function limpiaCobros(o){var r={};if(o&&typeof o==="object"&&!Array.isArray(o))Object.keys(o).forEach(function(k){if(/^\d+$/.test(k)&&/^\d{4}-\d{2}-\d{2}$/.test(o[k]))r[k]=o[k];});return r;}
 
 /* ---------- guardar en el dispositivo ---------- */
-function grabar(){try{localStorage.setItem(K,JSON.stringify({sobres:S.sobres,movs:S.movs,cfg:S.cfg,cola:S.cola,url:S.url,sinc:S.sinc,ultimo:S.ultimo,fijosHechos:S.fijosHechos}));}catch(e){}}
+function grabar(){try{localStorage.setItem(K,JSON.stringify({sobres:S.sobres,movs:S.movs,cfg:S.cfg,cola:S.cola,url:S.url,sinc:S.sinc,ultimo:S.ultimo,fijosHechos:S.fijosHechos,pro:S.pro,colaPro:S.colaPro,vistos:Object.keys(S.vistos)}));}catch(e){}}
 function cargar(){
   var c=null;try{c=JSON.parse(localStorage.getItem(K)||"null");}catch(e){}
   if(c&&Array.isArray(c.sobres)){
     S.sobres=limpiaSobres(c.sobres);S.movs=limpiaMovs(c.movs);S.cola=Array.isArray(c.cola)?c.cola:[];
     S.url=typeof c.url==="string"?c.url:"";S.sinc=+c.sinc||0;S.ultimo=c.ultimo||null;
     S.cfg=limpiaCfg(c.cfg,{inicio:ahora(),cobro:425,rapidos:[],fijos:[]});S.fijosHechos=Array.isArray(c.fijosHechos)?c.fijosHechos.slice(-200):[];
+    S.pro=c.pro&&c.pro.uid&&c.pro.key?c.pro:null;S.colaPro=Array.isArray(c.colaPro)?c.colaPro:[];
+    S.vistos={};(Array.isArray(c.vistos)?c.vistos:[]).forEach(function(o){S.vistos[o]=1;});
   }else{
     var n=ahora();S.cfg={inicio:n,cobro:425,rapidos:[],fijos:[]};
     S.sobres=limpiaSobres([["comida","Comida","gasto",100],["transporte","Transporte","gasto",75],["para-mi","Para mí","gasto",100],["ahorro-intocable","Ahorro intocable","ahorro",100],["ahorro-material","Ahorro material","ahorro",50]]
@@ -77,9 +79,10 @@ function aplicar(op){
   else if(op.t==="del"){S.movs=S.movs.filter(function(m){return m.id!==op.id;});}
   else if(op.t==="sobres"){S.sobres=limpiaSobres(op.sobres);}
   else if(op.t==="cfg"){S.cfg=limpiaCfg(op.cfg);}
+  else if(op.t==="snap"){S.sobres=limpiaSobres(op.sobres);S.movs=limpiaMovs(op.movs);S.cfg=limpiaCfg(op.cfg,{inicio:ahora(),cobro:425,rapidos:[],fijos:[]});}
 }
 function hacer(op){hacerVarios([op]);}
-function hacerVarios(ops){ops.forEach(function(op){op.oid=uid("o");aplicar(op);S.cola.push(op);});grabar();pintar();subir();}
+function hacerVarios(ops){ops.forEach(function(op){op.oid=uid("o");aplicar(op);S.cola.push(op);if(S.pro){S.vistos[op.oid]=1;S.colaPro.push(op);}});grabar();pintar();subir();Pro.enviar();}
 function subir(){
   if(!S.url||S.subiendo)return;
   if(navigator.onLine===false){aviso();return;}
@@ -92,10 +95,16 @@ function subir(){
       if(!d||!d.ok)throw new Error("respuesta");
       var ids={};envio.forEach(function(o){ids[o.oid]=1;});
       S.cola=S.cola.filter(function(o){return !ids[o.oid];});
-      var ss=limpiaSobres(d.sobres);if(ss.length)S.sobres=ss;
-      S.movs=limpiaMovs(d.movs);
-      if(d.cfg&&typeof d.cfg.inicio==="number")S.cfg=limpiaCfg(d.cfg);
-      S.cola.forEach(aplicar);
+      if(S.pro){
+        /* Con Pro, la verdad está en la sincronización cifrada: de la hoja solo se traen los pagos del atajo del iPhone. */
+        var nuevos=limpiaMovs(d.movs).filter(function(m){return /^ap-/.test(m.id)&&!S.movs.some(function(x){return x.id===m.id;});});
+        if(nuevos.length)setTimeout(function(){hacerVarios(nuevos.map(function(m){return {t:"add",mov:m};}));},0);
+      }else{
+        var ss=limpiaSobres(d.sobres);if(ss.length)S.sobres=ss;
+        S.movs=limpiaMovs(d.movs);
+        if(d.cfg&&typeof d.cfg.inicio==="number")S.cfg=limpiaCfg(d.cfg);
+        S.cola.forEach(aplicar);
+      }
       S.sinc=Date.now();S.fallo=false;bien=true;grabar();pintar();aplicarFijos();
     })
     .catch(function(){S.fallo=true;})
@@ -698,7 +707,7 @@ function selColor(val,label){
 function abrirAj(){
   $("ajErr").textContent="";$("nNombre").value="";$("nMensual").value="";
   $("aCobro").value=String(S.cfg.cobro).replace(".",",");
-  $("aUrl").value=S.url;
+  $("aUrl").value=S.url;pintarPro();
   try{$("aTema").value=JSON.parse(localStorage.getItem(KT)||'"auto"');}catch(e){$("aTema").value="auto";}
   $("aUrlEstado").textContent=S.url?(S.sinc?"Conectada. Última subida: "+new Date(S.sinc).toLocaleString("es-ES"):"Aún no se ha podido conectar."):"Sin conectar: los datos solo están en este dispositivo.";
   var box=$("aLista");box.textContent="";
@@ -903,11 +912,136 @@ $("fSobre").addEventListener("change",function(){pintarResumen();pintarMovs();})
 ["vMov","vTr","vAj","vSal","vExp"].forEach(function(id){$(id).addEventListener("click",function(e){if(e.target===this)cerrar(id);});});
 document.addEventListener("keydown",function(e){if(e.key==="Escape")cerrar("vAj");});
 window.addEventListener("online",subir);
-document.addEventListener("visibilitychange",function(){if(!document.hidden){pintar();subir();aplicarFijos();}});
+document.addEventListener("visibilitychange",function(){if(!document.hidden){pintar();subir();aplicarFijos();Pro.enviar();}});
+window.addEventListener("online",function(){Pro.enviar();});
 setInterval(function(){if(S.cola.length)subir();},30000);
 
+
+/* ---------- Sincronización Pro: cifrada en el dispositivo, al instante entre dispositivos ---------- */
+var FB_CONFIG=window.MS_FIREBASE||null;
+var FBV="10.12.2";
+var Pro=(function(){
+  var be=null,parar=null,listo=false,enviando=false;
+  function b64(buf){var s="",a=new Uint8Array(buf);for(var i=0;i<a.length;i++)s+=String.fromCharCode(a[i]);return btoa(s);}
+  function deb64(t){var s=atob(t),a=new Uint8Array(s.length);for(var i=0;i<s.length;i++)a[i]=s.charCodeAt(i);return a;}
+  function derivar(clave,sal){
+    var enc=new TextEncoder();
+    return crypto.subtle.importKey("raw",enc.encode(clave),"PBKDF2",false,["deriveBits"])
+      .then(function(k){return crypto.subtle.deriveBits({name:"PBKDF2",salt:enc.encode("mis-sobres:"+sal),iterations:210000,hash:"SHA-256"},k,256);})
+      .then(b64);
+  }
+  var cacheKey={};
+  function llave(){var r=S.pro.key;if(cacheKey[r])return Promise.resolve(cacheKey[r]);
+    return crypto.subtle.importKey("raw",deb64(r),"AES-GCM",false,["encrypt","decrypt"]).then(function(k){cacheKey[r]=k;return k;});}
+  function cifrar(obj){var iv=crypto.getRandomValues(new Uint8Array(12));
+    return llave().then(function(k){return crypto.subtle.encrypt({name:"AES-GCM",iv:iv},k,new TextEncoder().encode(JSON.stringify(obj)));})
+      .then(function(c){return {iv:b64(iv),c:b64(c)};});}
+  function descifrar(d){return llave().then(function(k){return crypto.subtle.decrypt({name:"AES-GCM",iv:deb64(d.iv)},k,deb64(d.c));})
+      .then(function(p){return JSON.parse(new TextDecoder().decode(p));});}
+  function backend(){
+    if(be)return Promise.resolve(be);
+    if(window.MS_BACKEND){be=window.MS_BACKEND;return Promise.resolve(be);}
+    if(!FB_CONFIG)return Promise.reject(new Error("sin-config"));
+    var u="https://www.gstatic.com/firebasejs/"+FBV+"/";
+    return Promise.all([import(u+"firebase-app.js"),import(u+"firebase-auth.js"),import(u+"firebase-firestore.js")]).then(function(m){
+      var A=m[0],Au=m[1],F=m[2],app=A.initializeApp(FB_CONFIG),auth=Au.getAuth(app),db;
+      try{db=F.initializeFirestore(app,{localCache:F.persistentLocalCache()});}catch(e){db=F.getFirestore(app);}
+      be={
+        entrar:function(email,pw,crear){return (crear?Au.createUserWithEmailAndPassword:Au.signInWithEmailAndPassword)(auth,email,pw).then(function(r){return r.user.uid;});},
+        usuario:function(){return new Promise(function(ok){var off=Au.onAuthStateChanged(auth,function(u){off();ok(u?u.uid:null);});});},
+        salir:function(){return Au.signOut(auth);},
+        leerMeta:function(uid){return F.getDoc(F.doc(db,"users",uid,"meta","check")).then(function(d){return d.exists()?d.data():null;});},
+        ponerMeta:function(uid,data){return F.setDoc(F.doc(db,"users",uid,"meta","check"),data);},
+        poner:function(uid,oid,data){data.t=F.serverTimestamp();return F.setDoc(F.doc(db,"users",uid,"ops",oid),data);},
+        escuchar:function(uid,cb,err){return F.onSnapshot(F.query(F.collection(db,"users",uid,"ops"),F.orderBy("t")),{includeMetadataChanges:false},function(snap){
+          cb(snap.docChanges().filter(function(c){return c.type==="added";}).map(function(c){return {id:c.doc.id,data:c.doc.data()};}));},err);}
+      };
+      return be;
+    });
+  }
+  function estado(t){S.proEstado=t;var e=$("proEstado");if(e)e.textContent=t;}
+  var colaRx=Promise.resolve();
+  function recibir(lista){colaRx=colaRx.then(function(){return recibir2(lista);});}
+  function recibir2(lista){
+    var nuevos=lista.filter(function(x){return !S.vistos[x.id];});if(!nuevos.length){estado("✓ Sincronizado");return;}
+    return Promise.all(nuevos.map(function(x){return descifrar(x.data).then(function(op){return {id:x.id,op:op};},function(){return null;});})).then(function(r){
+      r.forEach(function(x){if(!x||S.vistos[x.id])return;S.vistos[x.id]=1;aplicar(x.op);});
+      grabar();pintar();estado("✓ Sincronizado");
+    });
+  }
+  function enviar(){
+    if(!S.pro||!listo||enviando||!S.colaPro.length)return;
+    enviando=true;var op=S.colaPro[0];
+    cifrar(op).then(function(d){return be.poner(S.pro.uid,op.oid,d);}).then(function(){
+      S.colaPro.shift();grabar();enviando=false;estado(S.colaPro.length?"Subiendo…":"✓ Sincronizado");enviar();
+    },function(){enviando=false;estado("Sin conexión: se enviará solo");});
+  }
+  function arrancar(){
+    if(!S.pro)return;
+    estado("Conectando…");
+    backend().then(function(b){return b.usuario();}).then(function(u){
+      if(u!==S.pro.uid){estado("Vuelve a entrar en Ajustar sobres");return;}
+      listo=true;if(parar)parar();
+      parar=be.escuchar(S.pro.uid,recibir,function(){estado("Sin conexión");});
+      enviar();
+    },function(e){estado(e&&e.message==="sin-config"?"":"Sin conexión: tus datos siguen guardados aquí");});
+  }
+  /* crear=true: cuenta nueva. Devuelve un texto para mostrar. */
+  function activar(email,pw,clave,crear){
+    if(!email||!pw)return Promise.reject(new Error("Pon tu correo y una contraseña."));
+    if(!clave||clave.length<6)return Promise.reject(new Error("La clave secreta debe tener al menos 6 caracteres."));
+    var uidU,key;
+    return backend().then(function(b){return b.entrar(email,pw,crear);}).then(function(u){uidU=u;return derivar(clave,u);})
+      .then(function(k){key=k;S.pro={uid:uidU,email:email,key:key};return be.leerMeta(uidU);})
+      .then(function(meta){
+        if(!meta){
+          /* Primer dispositivo: sube tus datos actuales */
+          return cifrar({ok:"mis-sobres"}).then(function(chk){return be.ponerMeta(uidU,chk);}).then(function(){
+            var snap={t:"snap",oid:uid("o"),sobres:S.sobres,movs:S.movs,cfg:S.cfg};
+            S.vistos={};S.vistos[snap.oid]=1;S.colaPro=[snap];grabar();listo=true;
+            if(parar)parar();parar=be.escuchar(uidU,recibir,function(){estado("Sin conexión");});enviar();
+            return "Listo. Tus datos se han subido cifrados. Ahora entra con la misma cuenta y clave en tus otros dispositivos.";
+          });
+        }
+        return descifrar(meta).then(function(x){if(!x||x.ok!=="mis-sobres")throw 0;},function(){throw 0;}).then(function(){
+          try{localStorage.setItem("mis-sobres-copia-antes-pro",JSON.stringify({sobres:S.sobres,movs:S.movs,cfg:S.cfg,fecha:Date.now()}));}catch(e){}
+          S.vistos={};S.colaPro=[];S.movs=[];grabar();listo=true;
+          if(parar)parar();parar=be.escuchar(uidU,recibir,function(){estado("Sin conexión");});
+          return "Listo. Este dispositivo ya está sincronizado con los demás.";
+        },function(){S.pro=null;grabar();throw new Error("La clave secreta no es correcta.");});
+      })
+      .catch(function(e){
+        if(e&&e.message&&!e.code)throw e;
+        var c=(e&&e.code)||"";S.pro=null;grabar();
+        throw new Error(c.indexOf("email-already-in-use")>=0?"Ese correo ya tiene cuenta: pulsa «Entrar».":
+          c.indexOf("invalid-credential")>=0||c.indexOf("wrong-password")>=0||c.indexOf("user-not-found")>=0?"Correo o contraseña incorrectos.":
+          c.indexOf("weak-password")>=0?"La contraseña debe tener al menos 6 caracteres.":
+          c.indexOf("invalid-email")>=0?"El correo no es válido.":
+          c.indexOf("network")>=0?"Sin conexión. Inténtalo con internet.":"No se ha podido conectar ("+(c||"error")+").");
+      });
+  }
+  function desactivar(){if(parar)parar();parar=null;listo=false;var b=be;S.pro=null;S.colaPro=[];S.vistos={};grabar();estado("");if(b)b.salir().catch(function(){});}
+  return {arrancar:arrancar,enviar:enviar,activar:activar,desactivar:desactivar,disponible:function(){return !!(FB_CONFIG||window.MS_BACKEND);}};
+})();
+function pintarPro(){
+  var box=$("proBox");if(!box)return;
+  box.hidden=!Pro.disponible();
+  $("proOff").hidden=!!S.pro;$("proOn").hidden=!S.pro;
+  if(S.pro){$("proQuien").textContent="Conectado como "+S.pro.email;$("proEstado").textContent=S.proEstado||"";}
+  $("proErr").textContent="";$("proMsg").textContent="";
+}
+function botonPro(crear){
+  $("proErr").textContent="";$("proMsg").textContent="Conectando…";
+  Pro.activar($("proEmail").value.trim(),$("proPw").value,$("proClave").value,crear).then(function(t){
+    $("proPw").value="";$("proClave").value="";pintarPro();$("proMsg").textContent=t;
+  },function(e){$("proMsg").textContent="";$("proErr").textContent=e.message;});
+}
+
 /* ---------- arranque ---------- */
-cargar();pintar();subir();aplicarFijos();
+cargar();pintar();subir();aplicarFijos();Pro.arrancar();
+$("proCrear").addEventListener("click",function(){botonPro(true);});
+$("proEntrar").addEventListener("click",function(){botonPro(false);});
+$("proSalir").addEventListener("click",function(){Pro.desactivar();pintarPro();});
 if("serviceWorker" in navigator){
   var habia=!!navigator.serviceWorker.controller,recargado=false;
   navigator.serviceWorker.addEventListener("controllerchange",function(){if(habia&&!recargado){recargado=true;location.reload();}});

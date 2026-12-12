@@ -124,19 +124,20 @@ function primero(){var c=typeof S.cfg.inicio==="number"?S.cfg.inicio:ahora();ret
 function mensualEn(s,idx){var c=(s.cambios||[]).slice().sort(function(a,b){return a.c-b.c;});if(!c.length)return 0;var v=c[0].m;for(var i=0;i<c.length;i++){if(c[i].c<=idx)v=c[i].m;}return v;}
 /* Datos de un sobre en el mes k: asignado, gastado, añadido, movido y colchón usado. */
 function delMes(s,k){
-  var r={asig:k>=primero()?mensualEn(s,k):0,g:0,i:0,tin:0,tout:0,c:0,aj:0,sa:0};
+  var r={asig:k>=primero()?mensualEn(s,k):0,g:0,i:0,tin:0,tout:0,c:0,aj:0,sa:0,pr:0};
   S.movs.forEach(function(m){
     if(idxDe(m.fecha)!==k)return;
     if(m.tipo==="traspaso"){if(m.sobre===s.id)r.tout+=m.importe;if(m.destino===s.id)r.tin+=m.importe;return;}
     if(m.sobre!==s.id)return;
+    if(m.tipo==="saldo"){r.pr+=efectoSobre(m);return;}
     if(m.tipo==="gasto")r.g+=m.importe;else if(m.tipo==="ingreso")r.i+=m.importe;else if(m.tipo==="colchon")r.c+=m.importe;else if(m.tipo==="ajuste"){if(m.extra&&m.extra.sobrante)r.sa+=m.importe;else r.aj+=m.importe;}
   });
-  r.disp=r.asig+r.i+r.aj+r.tin-r.tout+r.c;r.queda=r.disp-r.g;
+  r.disp=r.asig+r.i+r.aj+r.pr+r.tin-r.tout+r.c;r.queda=r.disp-r.g;
   return r;
 }
 function calc(s){
   var now=ahora(),ini=primero(),total=0,cur=null;
-  for(var k=ini;k<=now;k++){var d=delMes(s,k);total+=d.asig+d.i+d.aj+d.sa+d.tin-d.tout-d.g;if(k===now)cur=d;}
+  for(var k=ini;k<=now;k++){var d=delMes(s,k);total+=d.asig+d.i+d.aj+d.sa+d.pr+d.tin-d.tout-d.g;if(k===now)cur=d;}
   return {mes:cur.asig,disp:cur.disp,gastado:cur.g,queda:cur.queda,total:total,colchon:total-cur.queda};
 }
 function porTipo(t){return S.sobres.filter(function(s){return s.tipo===t;});}
@@ -144,6 +145,10 @@ function sobrePorId(id){for(var i=0;i<S.sobres.length;i++)if(S.sobres[i].id===id
 function nombreSobre(id){var s=sobrePorId(id);return s?s.nombre:"Sobre borrado";}
 /* Cuentas con amigos: + te debe, − le debes. Solo tu parte cuenta como gasto en los sobres. */
 function clavePersona(n){return String(n||"").trim().toLowerCase();}
+/* Cómo cambia lo que te deben (+) o debes (−) con cada movimiento con un amigo */
+function efectoCuenta(m){var d=(m.extra||{}).dir;return d==="pago"||d==="presto"?m.importe:d==="ajuste"?m.importe:-m.importe;}
+/* Préstamos: el dinero sale de (o entra en) un sobre */
+function efectoSobre(m){var d=(m.extra||{}).dir;return d==="presto"?-m.importe:d==="recibo"?m.importe:0;}
 function cuentas(){
   var map={};
   S.movs.forEach(function(m){
@@ -154,7 +159,7 @@ function cuentas(){
       if(e.comp.pago==="yo"){d=((+e.comp.total||0)-m.importe)/ps.length;ps.forEach(function(x){lista.push([x,d]);});}
       else lista.push([e.comp.persona,-m.importe]);
     }
-    else if(m.tipo==="saldo"&&e.persona)lista.push([e.persona,e.dir==="pago"?m.importe:-m.importe]);
+    else if(m.tipo==="saldo"&&e.persona)lista.push([e.persona,efectoCuenta(m)]);
     else return;
     lista.forEach(function(it){
       var k=clavePersona(it[0]);if(!k)return;
@@ -245,7 +250,7 @@ function pintar(){
   $("tAhorro").textContent="Ahorrado: "+eur.format(tAh);
   var cs=cuentas(),neto=r2(cs.reduce(function(a,c){return a+c.saldo;},0));
   $("tDeuda").textContent=neto<0?"Debes a amigos: "+eur.format(-neto):neto>0?"Te deben: "+eur.format(neto):"";
-  pintarCuentas(cs,neto);
+  pintarCuentas(cs,neto);pintarRepo();
   pintarCobro();
   pintarRapidos();pintarFiltros();pintarResumen();pintarMovs();aviso();
 }
@@ -308,10 +313,31 @@ function pintarViajes(){
     box.appendChild(card);
   });
 }
+/* Gastos que tienes que devolver a su sobre */
+function porReponer(){
+  var hecho={};S.movs.forEach(function(m){var r=(m.extra||{}).repone;if(r)hecho[r]=(hecho[r]||0)+m.importe;});
+  return S.movs.filter(function(m){return m.tipo==="gasto"&&m.extra&&m.extra.reponer&&m.extra.rid;})
+    .map(function(m){return {mov:m,falta:r2(m.importe-(hecho[m.extra.rid]||0))};})
+    .filter(function(x){return x.falta>0.004;}).sort(function(a,b){return a.mov.fecha<b.mov.fecha?-1:1;});
+}
+function pintarRepo(){
+  var l=porReponer(),box=$("lRepo");box.textContent="";$("secRepo").hidden=!l.length;
+  $("repoTotal").textContent=l.length?"Faltan "+eur.format(l.reduce(function(a,x){return a+x.falta;},0)):"";
+  l.forEach(function(x){
+    var m=x.mov,card=el("div","card"),r=el("div","persona"),izq=el("div");
+    izq.appendChild(el("div","quien",m.nota||"Gasto"));
+    izq.appendChild(el("div","note","De "+nombreSobre(m.sobre)+" · "+corto(m.fecha)+(x.falta<m.importe?" · ya has devuelto "+eur.format(r2(m.importe-x.falta)):"")));
+    r.appendChild(izq);
+    var der=el("div","persona");der.appendChild(el("span","cuanto num neg",eur.format(x.falta)));
+    var b=el("button","btn small","Reponer");b.type="button";b.setAttribute("aria-label","Reponer "+eur.format(x.falta)+" en "+nombreSobre(m.sobre));
+    b.addEventListener("click",function(){abrirTr("reponer",m.id);});der.appendChild(b);
+    r.appendChild(der);card.appendChild(r);box.appendChild(card);
+  });
+}
 function pintarCuentas(cs,neto){
   var sec=$("secCuentas"),box=$("lCuentas");box.textContent="";
   cs=cs.filter(function(c){return c.saldo!==0;});
-  sec.hidden=!cs.length;
+  sec.hidden=false;
   $("cuentasTotal").textContent=neto<0?"En total debes "+eur.format(-neto):neto>0?"En total te deben "+eur.format(neto):"Todo cuadrado";
   cs.forEach(function(c){
     var card=el("div","card"),r=el("div","persona"),izq=el("div");
@@ -322,7 +348,11 @@ function pintarCuentas(cs,neto){
     der.appendChild(el("span","cuanto num"+(c.saldo<0?" neg":c.saldo>0?" pos":""),eur.format(Math.abs(c.saldo))));
     if(c.saldo!==0){var b=el("button","btn small","Saldar");b.type="button";b.setAttribute("aria-label","Saldar cuentas con "+c.nombre);b.addEventListener("click",function(){abrirSal(c);});der.appendChild(b);}
     r.appendChild(der);card.appendChild(r);box.appendChild(card);
+    izq.style.cursor="pointer";izq.setAttribute("role","button");izq.tabIndex=0;izq.setAttribute("aria-label","Ver y cambiar cuentas con "+c.nombre);
+    izq.addEventListener("click",function(){abrirSal(c,"ver");});
+    izq.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();abrirSal(c,"ver");}});
   });
+  if(!cs.length)box.appendChild(el("p","note","Nadie te debe nada ni debes a nadie. Pulsa «+ Apuntar» si alguien te presta dinero o se lo prestas tú."));
 }
 function pintarRapidos(){
   var box=$("lRapidos");box.textContent="";
@@ -397,8 +427,12 @@ function descMov(m){
   var ex=m.extra||{},tit,sub,q,cls="",extraTxt="";
   if(ex.comp&&ex.comp.persona)extraTxt=ex.comp.pago==="yo"?" · con "+personasTxt(ex.comp)+" (pagaste "+eur.format(+ex.comp.total||0)+")":" · pagó "+ex.comp.persona;
   if(ex.fijo)extraTxt+=" · fijo";
+  if(ex.reponer)extraTxt+=" · por reponer";if(ex.repone)extraTxt+=" · reposición";
   if(m.tipo==="ajuste"){tit=m.nota||"Ajuste de saldo";sub=nombreSobre(m.sobre);q=(m.importe<0?"−":"+")+eur.format(Math.abs(m.importe));cls=m.importe<0?"":"pos";}
-  else if(m.tipo==="saldo"){tit=m.nota||(ex.dir==="pago"?"Pagado a "+ex.persona:ex.persona+" te pagó");sub="Cuentas con amigos";q="↔ "+eur.format(m.importe);}
+  else if(m.tipo==="saldo"){
+    var DT={pago:"Pagado a "+ex.persona,cobro:ex.persona+" te pagó",presto:"Prestado a "+ex.persona,recibo:ex.persona+" te prestó",ajuste:"Corrección con "+ex.persona};
+    tit=m.nota||DT[ex.dir]||DT.cobro;sub="Cuentas con amigos"+(m.sobre?" · "+nombreSobre(m.sobre):"");
+    q=ex.dir==="presto"?"−"+eur.format(m.importe):ex.dir==="recibo"?"+"+eur.format(m.importe):"↔ "+eur.format(Math.abs(m.importe));cls=ex.dir==="recibo"?"pos":"";}
   else if(m.tipo==="traspaso"){tit=m.nota||"Dinero movido";sub=nombreSobre(m.sobre)+" → "+nombreSobre(m.destino);q="⇄ "+eur.format(m.importe);}
   else if(m.tipo==="colchon"){tit=m.nota==="Del colchón"||!m.nota?"De sobrantes":m.nota;sub=nombreSobre(m.sobre);q="↑ "+eur.format(m.importe);}
   else if(m.tipo==="ingreso"){tit=m.nota||"Dinero añadido";sub=nombreSobre(m.sobre);q="+"+eur.format(m.importe);cls="pos";}
@@ -454,7 +488,7 @@ function editar(m){
     $("movTitulo").textContent=m.tipo==="gasto"?"Modificar gasto":"Modificar entrada";$("movOk").textContent="Guardar cambios";
     var r=document.querySelector('input[name="sobre"][value="'+m.sobre+'"]');if(r){r.checked=true;pintarEtiq();}
     if(m.etiqueta){var e=document.querySelector('input[name="etiq"][value="'+m.etiqueta.replace(/"/g,'')+'"]');if(e){e.checked=true;e.dataset.on="1";}}
-    $("fNota").value=m.nota;$("fFecha").value=m.fecha;
+    $("fNota").value=m.nota;$("fFecha").value=m.fecha;$("fRepo").checked=!!ex.reponer;
     var imp=m.importe;
     if(ex.comp&&ex.comp.persona){
       $("fComp").checked=true;
@@ -471,9 +505,13 @@ function editar(m){
     abrirTr("colchon",m.sobre);$("trTitulo").textContent="Modificar uso de sobrantes";S.imp.tr=fmtImp(m.importe);pintarPantalla("tr");$("trNombre").value=m.nota==="De sobrantes"||m.nota==="Del colchón"?"":m.nota;
   }else if(m.tipo==="saldo"){
     var c=cuentas().filter(function(x){return clavePersona(x.nombre)===clavePersona(ex.persona);})[0]||{nombre:ex.persona,saldo:0};
-    abrirSal(c);$("salTitulo").textContent="Modificar pago con "+ex.persona;
-    document.querySelector('input[name="dir"][value="'+(ex.dir==="pago"?"pago":"cobro")+'"]').checked=true;
-    S.imp.sal=fmtImp(m.importe);pintarPantalla("sal");$("salNombre").value=m.nota;
+    abrirSal(c);$("salTitulo").textContent="Modificar · "+ex.persona;
+    var dd=SAL_TXT[ex.dir]?ex.dir:"cobro";
+    document.querySelector('input[name="dir"][value="'+dd+'"]').checked=true;
+    if(dd==="ajuste"){var sd=c.saldo;document.querySelector('input[name="salAj"][value="'+(sd<0?"debo":sd>0?"debe":"paz")+'"]').checked=true;S.imp.sal=fmtImp(Math.abs(sd));}
+    else S.imp.sal=fmtImp(m.importe);
+    if(m.sobre)$("salSobre").value=m.sobre;
+    pintarPantalla("sal");$("salNombre").value=m.nota;pintarSalForm();
   }else return;
   S.editando=m;
 }
@@ -511,6 +549,8 @@ function nombreMov(mov){return mov.tipo==="saldo"?"Cuentas · "+mov.extra.person
 function reemplazar(viejo,mov){
   if(["traspaso","colchon","saldo"].indexOf(mov.tipo)>=0)mov.fecha=viejo.fecha;
   var ex=viejo.extra||{};if(ex.fijo){mov.extra=mov.extra||{};mov.extra.fijo=ex.fijo;}
+  if(ex.rid&&mov.extra&&mov.extra.reponer)mov.extra.rid=ex.rid;
+  if(ex.repone){mov.extra=mov.extra||{};mov.extra.repone=ex.repone;}
   mov.id=uid("m");mov.ts=viejo.ts||Date.now();mov.sobreNombre=nombreMov(mov);
   var pend=!S.subiendo&&S.cola.some(function(o){return o.t==="add"&&o.mov.id===viejo.id;});
   if(pend){S.cola=S.cola.filter(function(o){return !(o.t==="add"&&o.mov.id===viejo.id);});S.movs=S.movs.filter(function(m){return m.id!==viejo.id;});hacerVarios([{t:"add",mov:mov}]);}
@@ -524,7 +564,7 @@ function apuntar(mov){
   mov.sobreNombre=nombreMov(mov);
   if(mov.sobre)S.ultimo=mov.sobre;
   hacer({t:"add",mov:mov});
-  var txt=mov.tipo==="gasto"?"Gasto apuntado":mov.tipo==="ingreso"?"Dinero añadido":mov.tipo==="colchon"?"Sobrante usado":mov.tipo==="saldo"?"Cuentas actualizadas":"Dinero movido";
+  var txt=mov.tipo==="gasto"?"Gasto apuntado":mov.tipo==="ingreso"?"Dinero añadido":mov.tipo==="colchon"?"Sobrante usado":mov.tipo==="saldo"?"Cuentas actualizadas":mov.extra&&mov.extra.repone?"Repuesto":"Dinero movido";
   if(antes&&mov.tipo==="gasto"){
     var des=calc(s),fa=antes.disp>0?antes.queda/antes.disp:0,fd=des.disp>0?des.queda/des.disp:0;
     if(des.queda<0&&antes.queda>=0)txt+=" · Te has pasado en "+s.nombre;
@@ -540,7 +580,7 @@ function abrirMov(tipo){
   $("movTitulo").textContent=tipo==="gasto"?"Apuntar gasto":"Añadir dinero";
   $("movSobreLab").textContent=tipo==="gasto"?"¿De qué sobre?":"¿A qué sobre va?";
   $("fNota").value="";$("fFecha").value=hoyStr();$("movErr").textContent="";
-  $("compWrap").hidden=tipo!=="gasto";$("repWrap").hidden=tipo!=="ingreso";$("fRep").checked=true;$("fComp").checked=false;$("fPersona").value="";$("fParte").value="";S.parteTocada=false;
+  $("compWrap").hidden=tipo!=="gasto";$("repoWrap").hidden=tipo!=="gasto";$("fRepo").checked=false;$("repWrap").hidden=tipo!=="ingreso";$("fRep").checked=true;$("fComp").checked=false;$("fPersona").value="";$("fParte").value="";S.parteTocada=false;
   document.querySelector('input[name="pago"][value="yo"]').checked=true;
   var pc=$("fPersChips");pc.textContent="";
   cuentas().slice(0,8).forEach(function(c){var b=el("button","btn small",c.nombre);b.type="button";b.addEventListener("click",function(){var v=$("fPersona").value.trim(),ya=v.split(",").map(clavePersona);if(ya.indexOf(clavePersona(c.nombre))<0)$("fPersona").value=v?v+", "+c.nombre:c.nombre;pintarComp();});pc.appendChild(b);});
@@ -582,16 +622,17 @@ function guardarMov(ev){
   }
   if(!sel){$("movErr").textContent="Elige un sobre.";return;}
   var mov={tipo:S.tipo,importe:imp,sobre:sel.value,nota:$("fNota").value.trim(),etiqueta:et?et.value:"",fecha:f};
+  if(S.tipo==="gasto"&&$("fRepo").checked){mov.extra={reponer:true,rid:uid("rp")};}
   if(S.tipo==="gasto"&&$("fComp").checked){
     var pers=personasCampo(),pago=document.querySelector('input[name="pago"]:checked').value;
     if(!pers.length){$("movErr").textContent="Escribe con quién lo compartes.";return;}
     if(pago==="yo"){
       var parte=$("fParte").value.trim()===""?r2(imp/(pers.length+1)):num($("fParte").value);
       if(!(parte>=0)||parte>imp){$("movErr").textContent="Tu parte tiene que estar entre 0 y "+eur.format(imp)+".";return;}
-      mov.importe=parte;mov.extra={comp:{persona:pers[0],personas:pers,pago:"yo",total:imp}};
+      mov.importe=parte;mov.extra=Object.assign(mov.extra||{},{comp:{persona:pers[0],personas:pers,pago:"yo",total:imp}});
     }else{
       if(pers.length>1){$("movErr").textContent="Si pagó otra persona, pon solo su nombre.";return;}
-      mov.extra={comp:{persona:pers[0],pago:"otro",total:imp}};
+      mov.extra=Object.assign(mov.extra||{},{comp:{persona:pers[0],pago:"otro",total:imp}});
     }
   }
   cerrar("vMov");
@@ -609,23 +650,75 @@ function pintarComp(){
   else $("compNota").textContent="Se apunta "+eur.format(imp)+" como gasto tuyo y quedará que le debes "+eur.format(imp)+" a "+per+". Cuando le pagues, pulsa «Saldar».";
 }
 function personasCampo(){var vistos={};return $("fPersona").value.split(",").map(function(x){return x.trim();}).filter(function(x){var k=clavePersona(x);if(!k||vistos[k])return false;vistos[k]=1;return true;}).slice(0,10);}
-function abrirSal(c){
-  S.editando=null;
-  $("salNombre").value="";
-  S.salPersona=c.nombre;S.imp.sal=String(Math.abs(c.saldo)).replace(".",",");pintarPantalla("sal");$("salErr").textContent="";
-  $("salTitulo").textContent="Saldar con "+c.nombre;
-  $("salNota").textContent=(c.saldo<0?"Le debes "+eur.format(-c.saldo)+".":"Te debe "+eur.format(c.saldo)+".")+" Esto no cuenta como gasto: ya lo apuntaste en su día.";
-  $("salPago").textContent="Le he pagado yo";$("salCobro").textContent="Me ha pagado "+c.nombre;
-  document.querySelector('input[name="dir"][value="'+(c.saldo<0?"pago":"cobro")+'"]').checked=true;
-  $("vSal").classList.add("on");setTimeout(function(){$("salPantalla").focus();},50);
+var SAL_TXT={pago:"Le he pagado lo que le debía",cobro:"Me ha pagado lo que me debía",presto:"Le he prestado dinero",recibo:"Me ha prestado / dado dinero",ajuste:"Corregir lo que hay"};
+function salDir(){return (document.querySelector('input[name="dir"]:checked')||{}).value;}
+function pintarSalForm(){
+  var d=salDir(),c=S.salCuenta||{saldo:0};
+  $("salSobreWrap").hidden=!(d==="presto"||d==="recibo");
+  $("salAjWrap").hidden=d!=="ajuste";
+  $("salSobreLab").textContent=d==="presto"?"¿De qué sobre sale?":"¿A qué sobre va?";
+  $("salImpLab").textContent=d==="ajuste"?"Cantidad correcta (€)":"Importe (€)";
+  $("salNota").textContent=d==="ajuste"?"Pon cuánto es de verdad. La app apunta la diferencia y no toca tus sobres.":
+    d==="presto"?"Sale de un sobre y quedará que te lo debe.":d==="recibo"?"Entra en un sobre y quedará que se lo debes.":
+    (c.saldo<0?"Le debes "+eur.format(-c.saldo)+".":c.saldo>0?"Te debe "+eur.format(c.saldo)+".":"Estáis en paz.")+" Esto no cuenta como gasto: ya lo apuntaste en su día.";
+}
+function abrirSal(c,modo){
+  S.editando=null;c=c||{nombre:"",saldo:0};S.salCuenta=c;
+  $("salNombre").value="";$("salErr").textContent="";
+  S.salPersona=c.nombre;$("salPersonaWrap").hidden=!!c.nombre;$("salPersona").value="";
+  $("salTitulo").textContent=c.nombre?"Cuentas con "+c.nombre:"Apuntar con alguien";
+  Object.keys(SAL_TXT).forEach(function(k){var e=$("salTxt_"+k);if(e)e.textContent=SAL_TXT[k];});
+  var dir=!c.nombre?"presto":modo==="ver"?"ajuste":c.saldo<0?"pago":"cobro";
+  if(!c.nombre){$("salOpt_pago").hidden=true;$("salOpt_cobro").hidden=true;$("salOpt_ajuste").hidden=true;}else{$("salOpt_pago").hidden=false;$("salOpt_cobro").hidden=false;$("salOpt_ajuste").hidden=false;}
+  document.querySelector('input[name="dir"][value="'+dir+'"]').checked=true;
+  S.imp.sal=dir==="ajuste"?fmtImp(Math.abs(c.saldo)):dir==="presto"?"":String(Math.abs(c.saldo)).replace(".",",");pintarPantalla("sal");
+  document.querySelector('input[name="salAj"][value="'+(c.saldo<0?"debo":c.saldo>0?"debe":"paz")+'"]').checked=true;
+  var sel=$("salSobre");sel.textContent="";
+  porTipo("gasto").concat(porTipo("ahorro")).concat(porTipo("viaje")).forEach(function(x){var o=el("option",null,x.nombre);o.value=x.id;sel.appendChild(o);});
+  if(S.ultimo&&sobrePorId(S.ultimo))sel.value=S.ultimo;
+  pintarSalHist();pintarSalForm();
+  $("vSal").classList.add("on");setTimeout(function(){(c.nombre?$("salPantalla"):$("salPersona")).focus();},50);
+}
+function movsDePersona(nombre){
+  var k=clavePersona(nombre);if(!k)return [];
+  return S.movs.filter(function(m){var e=m.extra||{};
+    if(m.tipo==="saldo")return clavePersona(e.persona)===k;
+    if(m.tipo==="gasto"&&e.comp){var ps=Array.isArray(e.comp.personas)&&e.comp.personas.length?e.comp.personas:[e.comp.persona];return ps.some(function(x){return clavePersona(x)===k;});}
+    return false;}).sort(function(a,b){return a.fecha<b.fecha?1:a.fecha>b.fecha?-1:(b.ts||0)-(a.ts||0);});
+}
+function pintarSalHist(){
+  var box=$("salHist");box.textContent="";var l=movsDePersona(S.salPersona);
+  $("salHistWrap").hidden=!l.length;
+  l.slice(0,20).forEach(function(m){
+    var d=descMov(m),b=el("button","histrow");b.type="button";
+    b.appendChild(el("span",null,d.tit));b.appendChild(el("span","note",corto(m.fecha)));b.appendChild(el("span","num "+d.cls,d.q));
+    b.setAttribute("aria-label","Cambiar: "+d.tit+", "+d.q);
+    b.addEventListener("click",function(){cerrar("vSal");editar(m);});
+    var fila=el("div","histfila"),x=el("button","btn small","Borrar");x.type="button";x.setAttribute("aria-label","Borrar: "+d.tit);
+    x.addEventListener("click",function(){if(x.dataset.ok){quitar(m.id);toast("Movimiento borrado");pintarSalHist();S.salCuenta=cuentas().filter(function(c){return clavePersona(c.nombre)===clavePersona(S.salPersona);})[0]||{nombre:S.salPersona,saldo:0};pintarSalForm();}
+      else{x.dataset.ok="1";x.textContent="¿Seguro?";setTimeout(function(){if(x.isConnected){delete x.dataset.ok;x.textContent="Borrar";}},4000);}});
+    fila.appendChild(b);fila.appendChild(x);box.appendChild(fila);
+  });
 }
 function guardarSal(ev){
   ev.preventDefault();
-  var imp=num(S.imp.sal),dir=(document.querySelector('input[name="dir"]:checked')||{}).value;
-  if(!(imp>0)){$("salErr").textContent="Escribe un importe mayor que 0.";return;}
-  if(!dir){$("salErr").textContent="Elige quién ha pagado.";return;}
-  cerrar("vSal");
-  apuntar({tipo:"saldo",importe:imp,sobre:"",nota:$("salNombre").value.trim(),fecha:hoyStr(),extra:{persona:S.salPersona,dir:dir}});
+  var imp=num(S.imp.sal),dir=salDir(),persona=S.salPersona||$("salPersona").value.trim();
+  if(!persona){$("salErr").textContent="Escribe con quién.";return;}
+  if(!dir){$("salErr").textContent="Elige qué ha pasado.";return;}
+  var mov={tipo:"saldo",importe:imp,sobre:"",nota:$("salNombre").value.trim(),fecha:hoyStr(),extra:{persona:persona,dir:dir}};
+  if(dir==="ajuste"){
+    var sentido=(document.querySelector('input[name="salAj"]:checked')||{}).value||"paz";
+    if(sentido!=="paz"&&!(imp>0)){$("salErr").textContent="Escribe la cantidad correcta.";return;}
+    var meta=sentido==="debe"?imp:sentido==="debo"?-imp:0;
+    var actual=(S.salCuenta||{}).saldo||0;
+    if(S.editando&&S.editando.tipo==="saldo")actual-=efectoCuenta(S.editando);
+    var dif=r2(meta-actual);if(Math.abs(dif)<0.005){$("salErr").textContent="Ya está así: no hay nada que corregir.";return;}
+    mov.importe=dif;if(!mov.nota)mov.nota="Corrección con "+persona;
+  }else{
+    if(!(imp>0)){$("salErr").textContent="Escribe un importe mayor que 0.";return;}
+    if(dir==="presto"||dir==="recibo"){mov.sobre=$("salSobre").value;if(!mov.sobre){$("salErr").textContent="Elige un sobre.";return;}}
+  }
+  cerrar("vSal");apuntar(mov);
 }
 function quitar(id){
   var pend=S.cola.filter(function(o){return o.t==="add"&&o.mov.id===id;}).length>0;
@@ -646,8 +739,18 @@ function abrirTr(modo,sobreId,destinoId){
   var orden=porTipo("gasto").concat(porTipo("ahorro")).concat(porTipo("viaje"));
   orden.forEach(function(s){var o1=el("option",null,s.nombre+" ("+eur.format(s.tipo==="gasto"?calc(s).queda:calc(s).total)+")");o1.value=s.id;de.appendChild(o1);
     if(modo==="cerrar"&&s.id===sobreId)return;var o2=el("option",null,s.nombre);o2.value=s.id;a.appendChild(o2);});
-  $("trDeWrap").hidden=modo==="cerrar";
-  if(modo==="colchon"){
+  $("trDeWrap").hidden=modo==="cerrar";$("trAWrap").hidden=false;
+  if(modo==="reponer"){
+    var gm=S.movs.filter(function(m){return m.id===sobreId;})[0],px=porReponer().filter(function(x){return x.mov.id===sobreId;})[0];
+    if(!gm||!px){toast("Ya está repuesto");return;}
+    S.trRepone=gm;
+    var ox=el("option",null,"Dinero nuevo (de fuera)");ox.value="__extra";de.appendChild(ox);
+    $("trTitulo").textContent="Reponer · "+(gm.nota||"gasto");
+    $("trNota").textContent="Devuelve el dinero a "+nombreSobre(gm.sobre)+". Faltan "+eur.format(px.falta)+". Puede salir de otro sobre o ser dinero nuevo.";
+    $("trSel").hidden=false;$("trAWrap").hidden=true;a.value=gm.sobre;
+    var otro=orden.filter(function(s){return s.id!==gm.sobre;})[0];de.value=otro?otro.id:"__extra";
+    S.imp.tr=fmtImp(px.falta);pintarPantalla("tr");
+  }else if(modo==="colchon"){
     var s=sobrePorId(sobreId),c=calc(s);
     $("trTitulo").textContent="Usar sobrante · "+s.nombre;
     $("trNota").textContent="Tienes "+eur.format(c.colchon)+" sobrantes de "+s.nombre+". Elige a qué sobre lo pasas para gastarlo este mes.";
@@ -695,6 +798,15 @@ function guardarTr(ev){
     toast("Pasados "+eur.format(imp)+" de sobrantes a "+nombreSobre(dest));return;
   }
   var de=$("trDe").value,a=$("trA").value;
+  if(S.trModo==="reponer"){
+    var gm=S.trRepone,px=porReponer().filter(function(x){return x.mov.id===gm.id;})[0],falta=px?px.falta:0;
+    if(imp>falta+0.004){$("trErr").textContent="Solo faltan "+eur.format(falta)+".";return;}
+    var nota=$("trNombre").value.trim()||"Reponer: "+(gm.nota||"gasto");
+    cerrar("vTr");
+    if(de==="__extra")apuntar({tipo:"ingreso",importe:imp,sobre:gm.sobre,nota:nota,etiqueta:"",fecha:hoyStr(),extra:{repone:gm.extra.rid}});
+    else{if(de===gm.sobre){$("trErr").textContent="Elige otro sobre.";return;}apuntar({tipo:"traspaso",importe:imp,sobre:de,destino:gm.sobre,nota:nota,fecha:hoyStr(),extra:{repone:gm.extra.rid}});}
+    return;
+  }
   if(de===a){$("trErr").textContent="Elige dos sobres distintos.";return;}
   cerrar("vTr");apuntar({tipo:"traspaso",importe:imp,sobre:de,destino:a,nota:$("trNombre").value.trim(),fecha:hoyStr()});
 }
@@ -1039,6 +1151,11 @@ function botonPro(crear){
 
 /* ---------- arranque ---------- */
 cargar();pintar();subir();aplicarFijos();Pro.arrancar();
+Array.prototype.forEach.call(document.querySelectorAll('input[name="dir"]'),function(r){r.addEventListener("change",function(){
+  var d=salDir(),c=S.salCuenta||{saldo:0};
+  if(d==="ajuste")S.imp.sal=fmtImp(Math.abs(c.saldo));else if(d==="pago"||d==="cobro")S.imp.sal=fmtImp(Math.abs(c.saldo));else S.imp.sal="";
+  pintarPantalla("sal");pintarSalForm();});});
+$("bPersona").addEventListener("click",function(){abrirSal(null);});
 $("proCrear").addEventListener("click",function(){botonPro(true);});
 $("proEntrar").addEventListener("click",function(){botonPro(false);});
 $("proSalir").addEventListener("click",function(){Pro.desactivar();pintarPro();});

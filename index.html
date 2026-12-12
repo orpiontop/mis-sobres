@@ -135,6 +135,9 @@ select,input[type=text],input[type=date]{border:1px solid var(--line);background
 .check input{width:20px;height:20px;accent-color:var(--accent)}
 .comp{border:1px dashed var(--line);border-radius:12px;padding:12px}
 .partes{display:grid;grid-template-columns:1fr auto auto auto;gap:6px;align-items:center}
+.histrow{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 2px;color:inherit;font:inherit;cursor:pointer;touch-action:manipulation}
+.histrow .num{font-weight:600}
+.histfila{display:flex;align-items:center;gap:8px}.histfila .histrow{flex:1}
 .persona{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .persona .quien{font-weight:600}
 .persona .cuanto{font-family:var(--display);font-weight:600;font-size:18px}
@@ -205,8 +208,12 @@ details.tabla td.r,details.tabla th.r{text-align:right;font-variant-numeric:tabu
         <div class="sechead"><h2>Viajes y planes</h2></div>
         <div id="lViajes" class="sec"></div>
       </div>
+      <div class="sec" id="secRepo" hidden>
+        <div class="sechead"><h2>Por reponer</h2><span class="note" id="repoTotal"></span></div>
+        <div id="lRepo" class="sec"></div>
+      </div>
       <div class="sec" id="secCuentas" hidden>
-        <div class="sechead"><h2>Cuentas con amigos</h2><span class="note" id="cuentasTotal"></span></div>
+        <div class="sechead"><h2>Cuentas con amigos</h2><span class="note" id="cuentasTotal"></span><button class="btn small" type="button" id="bPersona">+ Apuntar</button></div>
         <div id="lCuentas" class="sec"></div>
       </div>
     </div>
@@ -242,6 +249,8 @@ details.tabla td.r,details.tabla th.r{text-align:right;font-variant-numeric:tabu
     <div class="teclado" id="movTeclado"></div></div>
   <div class="field" id="repWrap" hidden><label class="check"><input type="checkbox" id="fRep" checked> Repartir entre los sobres (por porcentajes)</label><div class="note" id="repPrev"></div></div>
   <div class="field" id="sobreWrap"><span class="lab" id="movSobreLab">¿De qué sobre?</span><div class="chips" id="fChips"></div></div>
+  <div class="field" id="repoWrap"><label class="check"><input type="checkbox" id="fRepo"> Lo tengo que reponer</label>
+    <span class="note">Si lo coges de un sobre que no toca (por ejemplo, del ahorro), te saldrá en «Por reponer» hasta que lo devuelvas.</span></div>
   <div class="field" id="compWrap"><label class="check"><input type="checkbox" id="fComp"> Compartido con alguien</label></div>
   <div class="sec comp" id="compBox" hidden>
     <div class="field"><span class="lab">¿Quién pagó?</span><div class="chips">
@@ -264,7 +273,7 @@ details.tabla td.r,details.tabla th.r{text-align:right;font-variant-numeric:tabu
   <p class="note" id="trNota" style="margin:0"></p>
   <div class="two" id="trSel">
     <div class="field" id="trDeWrap"><label for="trDe">Desde</label><select id="trDe"></select></div>
-    <div class="field"><label for="trA">Hacia</label><select id="trA"></select></div>
+    <div class="field" id="trAWrap"><label for="trA">Hacia</label><select id="trA"></select></div>
   </div>
   <div class="field"><span class="lab" id="trImpLab">Importe (€)</span>
     <div class="pantalla num vacia" id="trPantalla" role="textbox" aria-labelledby="trImpLab" aria-live="polite" tabindex="0">0</div>
@@ -331,17 +340,27 @@ details.tabla td.r,details.tabla th.r{text-align:right;font-variant-numeric:tabu
 </form></div>
 
 <div class="veil" id="vSal"><form class="sheet" id="formSal" autocomplete="off">
-  <h1 id="salTitulo">Saldar cuentas</h1>
-  <p class="note" id="salNota" style="margin:0"></p>
+  <h1 id="salTitulo">Cuentas</h1>
+  <div class="field" id="salPersonaWrap" hidden><label for="salPersona">¿Con quién?</label><input id="salPersona" type="text" maxlength="40" placeholder="Nombre"></div>
   <div class="field"><span class="lab">¿Qué ha pasado?</span><div class="chips">
-    <label><input type="radio" name="dir" value="pago"><span id="salPago">Le he pagado yo</span></label>
-    <label><input type="radio" name="dir" value="cobro"><span id="salCobro">Me ha pagado</span></label></div></div>
+    <label id="salOpt_cobro"><input type="radio" name="dir" value="cobro"><span id="salTxt_cobro">Me ha pagado</span></label>
+    <label id="salOpt_pago"><input type="radio" name="dir" value="pago"><span id="salTxt_pago">Le he pagado yo</span></label>
+    <label id="salOpt_presto"><input type="radio" name="dir" value="presto"><span id="salTxt_presto">Le he prestado</span></label>
+    <label id="salOpt_recibo"><input type="radio" name="dir" value="recibo"><span id="salTxt_recibo">Me ha prestado</span></label>
+    <label id="salOpt_ajuste"><input type="radio" name="dir" value="ajuste"><span id="salTxt_ajuste">Corregir</span></label></div></div>
+  <p class="note" id="salNota" style="margin:0"></p>
+  <div class="field" id="salAjWrap" hidden><span class="lab">Ahora mismo…</span><div class="chips">
+    <label><input type="radio" name="salAj" value="debe"><span>Me debe</span></label>
+    <label><input type="radio" name="salAj" value="debo"><span>Le debo</span></label>
+    <label><input type="radio" name="salAj" value="paz"><span>Estamos en paz</span></label></div></div>
+  <div class="field" id="salSobreWrap" hidden><label for="salSobre" id="salSobreLab">Sobre</label><select id="salSobre"></select></div>
   <div class="field"><span class="lab" id="salImpLab">Importe (€)</span>
     <div class="pantalla num vacia" id="salPantalla" role="textbox" aria-labelledby="salImpLab" aria-live="polite" tabindex="0">0</div>
     <div class="teclado" id="salTeclado"></div></div>
   <div class="field"><label for="salNombre">Nombre (opcional)</label><input id="salNombre" type="text" maxlength="80" placeholder="Ej.: Bizum del coche"></div>
   <div class="err" id="salErr" role="alert"></div>
-  <div class="acts"><button class="btn" type="button" id="salCancel">Cancelar</button><button class="btn primary" type="submit">Saldar</button></div>
+  <div class="acts"><button class="btn" type="button" id="salCancel">Cancelar</button><button class="btn primary" type="submit">Guardar</button></div>
+  <div class="field" id="salHistWrap" hidden><span class="lab">Historial (toca uno para cambiarlo)</span><div id="salHist" class="sec" style="gap:4px"></div></div>
 </form></div>
 
 <div class="veil" id="vExp"><div class="sheet" role="dialog" aria-labelledby="expTitulo">

@@ -229,16 +229,19 @@ function modelo_() {
   sobres.forEach(function (s, i) { if (!PALETA_[s.color]) s.color = 'c' + (i % 8 + 1); s.hex = PALETA_[s.color]; });
   function mensualEn(s, k) { var c = (s.cambios || []).slice().sort(function (a, b) { return a.c - b.c; }); if (!c.length) return 0; var v = c[0].m; c.forEach(function (x) { if (x.c <= k) v = x.m; }); return v; }
   function delMes(s, k) {
-    var r = { asig: k >= ini ? mensualEn(s, k) : 0, g: 0, i: 0, tin: 0, tout: 0, c: 0, aj: 0, sa: 0, pr: 0 };
+    var r = { asig: k >= ini ? mensualEn(s, k) : 0, g: 0, i: 0, tin: 0, tout: 0, c: 0, aj: 0, sa: 0, pr: 0, gs: 0, is: 0, tis: 0, tos: 0 };
     movs.forEach(function (m) {
       if (m.k !== k) return;
-      if (m.tipo === 'traspaso') { if (m.sobre === s.id) r.tout += m.importe; if (m.destino === s.id) r.tin += m.importe; return; }
+      var ex = m.extra || {};
+      if (m.tipo === 'traspaso') { if (m.sobre === s.id) { if (ex.sobDe) r.tos += m.importe; else r.tout += m.importe; } if (m.destino === s.id) { if (ex.sobA) r.tis += m.importe; else r.tin += m.importe; } return; }
       if (m.sobre !== s.id) return;
+      if (ex.sob && m.tipo === 'gasto') { r.gs += m.importe; return; }
+      if (ex.sob && m.tipo === 'ingreso') { r.is += m.importe; return; }
       if (m.tipo === 'saldo') { var dd = (m.extra || {}).dir; r.pr += dd === 'presto' ? -m.importe : dd === 'recibo' ? m.importe : 0; return; }
       if (m.tipo === 'gasto') r.g += m.importe; else if (m.tipo === 'ingreso') r.i += m.importe;
       else if (m.tipo === 'colchon') r.c += m.importe; else if (m.tipo === 'ajuste') { if (m.extra && m.extra.sobrante) r.sa += m.importe; else r.aj += m.importe; }
     });
-    r.disp = r.asig + r.i + r.aj + r.pr + r.tin - r.tout + r.c; r.queda = r.disp - r.g; r.neto = r.asig + r.i + r.aj + r.sa + r.pr + r.tin - r.tout - r.g;
+    r.disp = r.asig + r.i + r.aj + r.pr + r.tin - r.tout + r.c; r.queda = r.disp - r.g; r.neto = r.asig + r.i + r.aj + r.sa + r.is - r.gs + r.tis - r.tos + r.pr + r.tin - r.tout - r.g;
     return r;
   }
   function totalHasta(s, k) { var t = 0; for (var j = ini; j <= k; j++) t += delMes(s, j).neto; return t; }
@@ -357,7 +360,7 @@ function actualizarResumen() {
   var cols = M.gasto.slice(), tieneOtros = M.movs.some(function (m) { return m.tipo === 'gasto' && !M.gasto.some(function (s) { return s.id === m.sobre; }); });
   var t1 = [['Mes'].concat(cols.map(function (s) { return s.nombre; })).concat(tieneOtros ? ['Viajes y otros'] : [])];
   ks.forEach(function (k) {
-    var fila = [etiq(k)].concat(cols.map(function (s) { return M.delMes(s, k).g; }));
+    var fila = [etiq(k)].concat(cols.map(function (s) { var d = M.delMes(s, k); return d.g + d.gs; }));
     if (tieneOtros) { var o = 0; M.movs.forEach(function (m) { if (m.tipo === 'gasto' && m.k === k && !M.gasto.some(function (s) { return s.id === m.sobre; })) o += m.importe; }); fila.push(o); }
     t1.push(fila);
   });
@@ -462,7 +465,8 @@ function pestanasLimpias_(ss, M) {
   var filas = movs.map(function (m) {
     var x = m.extra || {}, sobre = M.nombre(m.sobre), imp = m.importe, quien = '';
     if (m.tipo === 'gasto') imp = -m.importe;
-    else if (m.tipo === 'traspaso') sobre = M.nombre(m.sobre) + '  →  ' + M.nombre(m.destino);
+    else if (m.tipo === 'traspaso') sobre = (x.sobDe ? 'Sobrantes · ' : '') + M.nombre(m.sobre) + '  →  ' + (x.sobA ? 'Sobrantes · ' : '') + M.nombre(m.destino);
+    if (x.sob) sobre = 'Sobrantes · ' + sobre;
     else if (m.tipo === 'colchon') sobre = 'Sobrantes  →  ' + sobre;
     else if (m.tipo === 'saldo') { var QT = { pago: 'Le pagaste a ', cobro: 'Te pagó ', presto: 'Le prestaste a ', recibo: 'Te prestó ', ajuste: 'Corrección con ' };
       imp = x.dir === 'pago' || x.dir === 'presto' ? -Math.abs(m.importe) : x.dir === 'ajuste' ? m.importe : m.importe; quien = (QT[x.dir] || QT.cobro) + (x.persona || ''); sobre = m.sobre ? M.nombre(m.sobre) : ''; }

@@ -137,6 +137,11 @@ select,input[type=text],input[type=date]{border:1px solid var(--line);background
 .partes{display:grid;grid-template-columns:1fr auto auto auto;gap:6px;align-items:center}
 .histrow{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 2px;color:inherit;font:inherit;cursor:pointer;touch-action:manipulation}
 .histrow .num{font-weight:600}
+.sobhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:4px 2px 0}
+.sobhead .name{font-weight:700}
+.sobcard{border-left-style:dashed}
+.sobbtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.sobchip{border-style:dashed!important}
 .histfila{display:flex;align-items:center;gap:8px}.histfila .histrow{flex:1}
 .persona{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .persona .quien{font-weight:600}
@@ -199,6 +204,11 @@ details.tabla td.r,details.tabla th.r{text-align:right;font-variant-numeric:tabu
       <div class="sec">
         <div class="sechead"><h2>Para gastar · BBVA</h2><button class="btn small" id="bAjustes" type="button">Ajustar sobres</button></div>
         <div id="lGasto" class="sec"></div>
+      </div>
+      <div class="sec" id="secSob" hidden>
+        <div class="sechead"><h2>Sobrantes de otros meses</h2><span class="note num" id="sobTotal"></span></div>
+        <p class="note" style="margin:0">Lo que no gastaste otros meses. Funcionan como un sobre más: puedes gastar, añadir o mover.</p>
+        <div id="lSob" class="sec"></div>
       </div>
       <div class="sec">
         <div class="sechead"><h2>Ahorro · imagin</h2></div>

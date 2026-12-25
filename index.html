@@ -213,6 +213,8 @@ details.tabla td.r,details.tabla th.r{text-align:right;font-variant-numeric:tabu
       </div>
       <div class="sec">
         <div class="sechead"><h2>Ahorro · imagin</h2><span class="amt num" id="ahorroTotal" style="font-weight:700"></span></div>
+        <div id="lCartera" class="sec"></div>
+        <button class="btn small" type="button" id="bCartera" hidden>👛 + Añadir cartera (efectivo)</button>
         <div id="lAhorro" class="grid2"></div>
       </div>
       <div class="sec" id="secViajes" hidden>
@@ -302,7 +304,7 @@ details.tabla td.r,details.tabla th.r{text-align:right;font-variant-numeric:tabu
   <div class="meta"><span id="aSuma"></span></div>
   <div class="field"><span class="lab">Añadir sobre nuevo</span>
     <div class="two"><input id="nNombre" type="text" placeholder="Nombre" maxlength="30" aria-label="Nombre del sobre nuevo"><input id="nMensual" type="text" inputmode="decimal" placeholder="€/mes" aria-label="Euros al mes del sobre nuevo"></div>
-    <select id="nTipo" aria-label="Tipo del sobre nuevo"><option value="gasto">Para gastar (cada mes)</option><option value="ahorro">Ahorro (cada mes)</option><option value="viaje">Viaje o plan (una vez)</option></select>
+    <select id="nTipo" aria-label="Tipo del sobre nuevo"><option value="gasto">Para gastar (cada mes)</option><option value="ahorro">Ahorro (cada mes)</option><option value="cartera">Cartera (efectivo)</option><option value="viaje">Viaje o plan (una vez)</option></select>
     <div class="field" id="nFinWrap" hidden><label for="nFin">¿Hasta cuándo dura?</label><input id="nFin" type="date"></div>
     <p class="note" id="nViajeNota" hidden style="margin:0">Pon el presupuesto en «€/mes». El dinero lo metes con «⇄ Mover» desde otro sobre o del ahorro.</p>
   </div>

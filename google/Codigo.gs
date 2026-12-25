@@ -260,7 +260,7 @@ function modelo_() {
     return Object.keys(map).map(function (k) { var c = map[k]; c.saldo = Math.round(c.saldo * 100) / 100; return c; }).filter(function (c) { return c.saldo !== 0; });
   }
   var tipo = function (t) { return sobres.filter(function (s) { return s.tipo === t; }); };
-  return { hoy: hoy, now: now, ini: ini, movs: movs, sobres: sobres, gasto: tipo('gasto'), ahorro: tipo('ahorro'), viajes: tipo('viaje'),
+  return { hoy: hoy, now: now, ini: ini, movs: movs, sobres: sobres, gasto: tipo('gasto'), ahorro: sobres.filter(function (s) { return s.tipo === 'ahorro' || s.tipo === 'cartera'; }), viajes: tipo('viaje'),
            cfg: cfg, inicioDe: inicioDe, delMes: delMes, calc: calc, totalHasta: totalHasta, cuentas: cuentas, nombre: function (id) {
              for (var i = 0; i < sobres.length; i++) if (sobres[i].id === id) return sobres[i].nombre; return 'Otro'; },
            color: function (id) { for (var i = 0; i < sobres.length; i++) if (sobres[i].id === id) return sobres[i].hex; return C_.gris; } };
@@ -510,7 +510,7 @@ function pestanasLimpias_(ss, M) {
   cabecera_(s, 'Mis sobres', 'Tus sobres y carpetas, y cómo repartes el sueldo. Para cambiarlos, usa “Ajustar sobres” en la app.', 6);
   [26, 190, 140, 110, 110, 190].forEach(function (w, i) { s.setColumnWidth(i + 2, w); });
   s.setColumnWidth(8, 18);
-  var TS = { gasto: 'Gasto del mes', ahorro: 'Ahorro', viaje: 'Viaje o plan', cerrado: 'Cerrado' };
+  var TS = { gasto: 'Gasto del mes', ahorro: 'Ahorro', viaje: 'Viaje o plan', cerrado: 'Cerrado', cartera: 'Cartera (efectivo)' };
   var rep = M.cfg.reparto || {}, cobro = +M.cfg.cobro || 0;
   var fsb = M.sobres.map(function (x) {
     var c = M.calc(x), extra = rep[x.id] ? Math.round(rep[x.id]) + ' % del dinero extra' : '';

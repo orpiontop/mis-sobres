@@ -37,7 +37,7 @@ function color(s){return "var(--"+(s&&s.color?s.color:"c1")+")";}
 /* ---------- limpieza de datos ---------- */
 function limpiaSobres(l){
   var out=(Array.isArray(l)?l:[]).filter(function(x){return x&&x.id;}).map(function(x){return {
-    id:String(x.id),nombre:String(x.nombre||"Sobre"),tipo:["ahorro","viaje","cerrado"].indexOf(x.tipo)>=0?x.tipo:"gasto",orden:+x.orden||0,
+    id:String(x.id),nombre:String(x.nombre||"Sobre"),tipo:["ahorro","viaje","cerrado","cartera"].indexOf(x.tipo)>=0?x.tipo:"gasto",orden:+x.orden||0,
     cambios:(Array.isArray(x.cambios)?x.cambios:[]).filter(function(c){return c&&typeof c.c==="number"&&typeof c.m==="number";}).map(function(c){return {c:c.c,m:c.m};}),
     color:/^c[1-8]$/.test(x.color)?x.color:"",meta:+x.meta>0?+x.meta:0,metaNombre:String(x.metaNombre||""),
     etiquetas:(Array.isArray(x.etiquetas)?x.etiquetas:[]).map(String).filter(Boolean).slice(0,12)};}).sort(function(a,b){return a.orden-b.orden;});
@@ -257,6 +257,8 @@ function pintar(){
     card.appendChild(el("span","meta num","+"+eur.format(c.mes)+" al mes"));
     la.appendChild(card);
   });
+  pintarCartera();
+  porTipo("cartera").forEach(function(x){tAh+=calc(x).total;});
   var tCarp=ahorro.reduce(function(a,x){return a+calc(x).total;},0);
   $("ahorroTotal").textContent=ahorro.length?"Total "+eur.format(tCarp):"";$("ahorroTotal").classList.toggle("neg",tCarp<0);
   $("tTotal").textContent=eur.format(tot);
@@ -328,6 +330,28 @@ function pintarViajes(){
     acts.appendChild(b1);acts.appendChild(b2);card.appendChild(acts);
     box.appendChild(card);
   });
+}
+/* Cartera: el dinero en efectivo que llevas encima */
+function pintarCartera(){
+  var box=$("lCartera");box.textContent="";var cs=porTipo("cartera");
+  cs.forEach(function(s){
+    var c=calc(s),card=el("div","card sobre");card.style.borderLeftColor=color(s);
+    var r=el("div","row");r.appendChild(el("span","name","👛 "+s.nombre));r.appendChild(el("span","amt num"+(c.total<0?" neg":""),eur.format(c.total)));card.appendChild(r);
+    card.appendChild(el("span","meta","Dinero en efectivo"));
+    var bs=el("div","sobbtns");
+    [["− Gasto","Gastar efectivo de "+s.nombre,function(){abrirMov("gasto",s.id);}],
+     ["+ Meter","Meter dinero en "+s.nombre,function(){abrirMov("ingreso",s.id);}],
+     ["🏧 Sacar del cajero","Sacar dinero del cajero a "+s.nombre,function(){abrirTr("mover",null,s.id);var g0=porTipo("gasto")[0];if(g0)$("trDe").value=g0.id;$("trTitulo").textContent="Sacar del cajero";$("trNota").textContent="Elige de qué sobre sale el dinero que has sacado.";}],
+     ["⇄ Mover","Mover dinero de "+s.nombre,function(){abrirTr("mover",s.id);}]].forEach(function(x){
+      var b=el("button","btn small",x[0]);b.type="button";b.setAttribute("aria-label",x[1]);b.addEventListener("click",x[2]);bs.appendChild(b);});
+    card.appendChild(bs);box.appendChild(card);
+  });
+  $("bCartera").hidden=cs.length>0;
+}
+function crearCartera(){
+  var now=ahora(),n={id:"cartera",nombre:"Cartera",tipo:"cartera",orden:-1,cambios:[{c:now,m:0}],color:COLORES[5][0],meta:0,metaNombre:"",etiquetas:[]};
+  if(sobrePorId("cartera"))n.id=uid("s");
+  hacer({t:"sobres",sobres:S.sobres.concat([n])});toast("Cartera añadida. Pulsa «+ Meter» para poner lo que llevas.");
 }
 /* Botón que pide un segundo toque para confirmar */
 function botonSeguro(txt,aria,fn){var b=el("button","btn small",txt);b.type="button";b.setAttribute("aria-label",aria);
@@ -622,7 +646,7 @@ function abrirMov(tipo,pre){
   cuentas().slice(0,8).forEach(function(c){var b=el("button","btn small",c.nombre);b.type="button";b.addEventListener("click",function(){var v=$("fPersona").value.trim(),ya=v.split(",").map(clavePersona);if(ya.indexOf(clavePersona(c.nombre))<0)$("fPersona").value=v?v+", "+c.nombre:c.nombre;pintarComp();});pc.appendChild(b);});
   pintarComp();
   var ch=$("fChips");ch.textContent="";
-  var orden=porTipo("gasto").concat(porTipo("viaje")).concat(porTipo("ahorro"));
+  var orden=porTipo("gasto").concat(porTipo("cartera")).concat(porTipo("viaje")).concat(porTipo("ahorro"));
   var marcado=S.ultimo&&orden.some(function(s){return s.id===S.ultimo;})?S.ultimo:null;
   orden.forEach(function(s,i){
     var l=el("label"),inp=el("input");inp.type="radio";inp.name="sobre";inp.value=s.id;inp.id="chip"+i;
@@ -718,7 +742,7 @@ function abrirSal(c,modo){
   S.imp.sal=dir==="ajuste"?fmtImp(Math.abs(c.saldo)):dir==="presto"?"":String(Math.abs(c.saldo)).replace(".",",");pintarPantalla("sal");
   document.querySelector('input[name="salAj"][value="'+(c.saldo<0?"debo":c.saldo>0?"debe":"paz")+'"]').checked=true;
   var sel=$("salSobre");sel.textContent="";
-  porTipo("gasto").concat(porTipo("ahorro")).concat(porTipo("viaje")).forEach(function(x){var o=el("option",null,x.nombre);o.value=x.id;sel.appendChild(o);});
+  porTipo("gasto").concat(porTipo("cartera")).concat(porTipo("ahorro")).concat(porTipo("viaje")).forEach(function(x){var o=el("option",null,x.nombre);o.value=x.id;sel.appendChild(o);});
   if(S.ultimo&&sobrePorId(S.ultimo))sel.value=S.ultimo;
   $("salRenWrap").hidden=!c.nombre;$("salRen").value=c.nombre||"";
   pintarSalHist();pintarSalForm();
@@ -792,7 +816,7 @@ function abrirTr(modo,sobreId,destinoId){
   S.editando=null;
   S.trModo=modo;S.trSobre=sobreId||null;S.imp.tr="";pintarPantalla("tr");$("trErr").textContent="";$("trNombre").value="";$("trNombre").parentNode.hidden=modo==="cerrar";
   var de=$("trDe"),a=$("trA");de.textContent="";a.textContent="";
-  var orden=porTipo("gasto").concat(porTipo("ahorro")).concat(porTipo("viaje"));
+  var orden=porTipo("gasto").concat(porTipo("cartera")).concat(porTipo("ahorro")).concat(porTipo("viaje"));
   orden.forEach(function(s){var o1=el("option",null,s.nombre+" ("+eur.format(s.tipo==="gasto"?calc(s).queda:calc(s).total)+")");o1.value=s.id;de.appendChild(o1);
     if(modo==="cerrar"&&s.id===sobreId)return;var o2=el("option",null,s.nombre);o2.value=s.id;a.appendChild(o2);});
   if(modo==="mover"||modo==="reponer"||modo==="cerrar")porTipo("gasto").forEach(function(s){
@@ -907,7 +931,7 @@ function abrirAj(){
   S.fijEdit=(S.cfg.fijos||[]).map(function(f){return {id:f.id,nombre:f.nombre,importe:f.importe,sobre:f.sobre,dia:f.dia};});
   $("nTipo").value="gasto";tipoNuevo();
   var sb=$("aSaldos");sb.textContent="";
-  porTipo("gasto").concat(porTipo("viaje")).concat(porTipo("ahorro")).forEach(function(x){
+  porTipo("gasto").concat(porTipo("cartera")).concat(porTipo("viaje")).concat(porTipo("ahorro")).forEach(function(x){
     var c=calc(x),v=x.tipo==="gasto"?c.queda:c.total,f=el("div","reprow"),l=el("span",null,x.nombre+(x.tipo==="gasto"?" (queda este mes)":"")),i=el("input");
     i.type="text";i.inputMode="decimal";i.className="asal";i.dataset.id=x.id;i.dataset.orig=String(r2(v));i.value=fmtImp(v);i.setAttribute("aria-label","Dinero que tienes ahora en "+x.nombre);
     f.appendChild(l);f.appendChild(i);sb.appendChild(f);
@@ -952,7 +976,7 @@ function pintarFijEdit(){
   });
 }
 function sumaRep(){var t=0;Array.prototype.forEach.call(document.querySelectorAll(".arep"),function(i){var v=num(i.value);if(v>0)t+=v;});t=r2(t);$("aRepSuma").textContent="Suma: "+String(t).replace(".",",")+" %"+(Math.abs(t-100)<=0.5?" ✓":" (tiene que sumar 100 %)");return t;}
-function tipoNuevo(){var v=$("nTipo").value==="viaje";$("nFinWrap").hidden=!v;$("nViajeNota").hidden=!v;$("nMensual").placeholder=v?"Presupuesto (€)":"€/mes";suma();}
+function tipoNuevo(){var v=$("nTipo").value==="viaje";$("nMensual").hidden=$("nTipo").value==="cartera";$("nFinWrap").hidden=!v;$("nViajeNota").hidden=!v;$("nMensual").placeholder=v?"Presupuesto (€)":"€/mes";suma();}
 function suma(){
   var t=0;Array.prototype.forEach.call(document.querySelectorAll(".am"),function(i){var v=num(i.value);if(v>0)t+=v;});
   var n=num($("nMensual").value);if(n>0&&$("nTipo").value!=="viaje")t+=n;
@@ -987,6 +1011,7 @@ function guardarAj(ev){
     var tv=$("nTipo").value,col=COLORES[S.sobres.length%8][0];
     if(tv==="viaje"){var pres=$("nMensual").value.trim()?num($("nMensual").value):0;if(!(pres>=0))err="Revisa el presupuesto del viaje.";
       else nuevos.push({id:uid("s"),nombre:nn,tipo:"viaje",orden:Date.now(),cambios:[{c:now,m:0}],color:col,meta:pres,metaNombre:$("nFin").value||"",etiquetas:[]});}
+    else if(tv==="cartera")nuevos.push({id:uid("s"),nombre:nn,tipo:"cartera",orden:Date.now(),cambios:[{c:now,m:0}],color:col,meta:0,metaNombre:"",etiquetas:[]});
     else if(!(nm>=0))err="Pon los euros al mes del sobre nuevo.";
     else nuevos.push({id:uid("s"),nombre:nn,tipo:tv,orden:Date.now(),cambios:[{c:now,m:nm}],color:col,meta:0,metaNombre:"",etiquetas:[]});
   }
@@ -1218,6 +1243,7 @@ Array.prototype.forEach.call(document.querySelectorAll('input[name="dir"]'),func
   if(d==="ajuste")S.imp.sal=fmtImp(Math.abs(c.saldo));else if(d==="pago"||d==="cobro")S.imp.sal=fmtImp(Math.abs(c.saldo));else S.imp.sal="";
   pintarPantalla("sal");pintarSalForm();});});
 $("bPersona").addEventListener("click",function(){abrirSal(null);});
+$("bCartera").addEventListener("click",crearCartera);
 $("salRenBtn").addEventListener("click",function(){
   var nuevo=$("salRen").value.trim(),viejo=S.salPersona;
   if(!nuevo){$("salErr").textContent="Escribe el nombre nuevo.";return;}

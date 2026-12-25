@@ -257,6 +257,8 @@ function pintar(){
     card.appendChild(el("span","meta num","+"+eur.format(c.mes)+" al mes"));
     la.appendChild(card);
   });
+  var tCarp=ahorro.reduce(function(a,x){return a+calc(x).total;},0);
+  $("ahorroTotal").textContent=ahorro.length?"Total "+eur.format(tCarp):"";$("ahorroTotal").classList.toggle("neg",tCarp<0);
   $("tTotal").textContent=eur.format(tot);
   var prox=inicioDe(ahora()+1),d=diasHasta(prox);
   $("tCobro").textContent=d<=0?"Sueldo previsto el "+corto(prox)+" · pulsa «He cobrado» cuando llegue":"Cobras el "+corto(prox)+(d===1?" (mañana)":" (en "+d+" días)");
@@ -327,6 +329,10 @@ function pintarViajes(){
     box.appendChild(card);
   });
 }
+/* Botón que pide un segundo toque para confirmar */
+function botonSeguro(txt,aria,fn){var b=el("button","btn small",txt);b.type="button";b.setAttribute("aria-label",aria);
+  b.addEventListener("click",function(){if(b.dataset.ok){fn();}else{b.dataset.ok="1";b.textContent="¿Seguro?";b.classList.add("warn");
+    setTimeout(function(){if(b.isConnected){delete b.dataset.ok;b.textContent=txt;b.classList.remove("warn");}},4000);}});return b;}
 /* Gastos que tienes que devolver a su sobre */
 function porReponer(){
   var hecho={};S.movs.forEach(function(m){var r=(m.extra||{}).repone;if(r)hecho[r]=(hecho[r]||0)+m.importe;});
@@ -345,7 +351,17 @@ function pintarRepo(){
     var der=el("div","persona");der.appendChild(el("span","cuanto num neg",eur.format(x.falta)));
     var b=el("button","btn small","Reponer");b.type="button";b.setAttribute("aria-label","Reponer "+eur.format(x.falta)+" en "+nombreSobre(m.sobre));
     b.addEventListener("click",function(){abrirTr("reponer",m.id);});der.appendChild(b);
-    r.appendChild(der);card.appendChild(r);box.appendChild(card);
+    r.appendChild(der);card.appendChild(r);
+    var acc=el("div","sobbtns");
+    var bc=el("button","btn small","Cambiar");bc.type="button";bc.setAttribute("aria-label","Cambiar el gasto "+(m.nota||"")+" (importe, sobre, nombre)");
+    bc.addEventListener("click",function(){editar(m);});acc.appendChild(bc);
+    acc.appendChild(botonSeguro("Quitar de la lista","Quitar "+(m.nota||"gasto")+" de Por reponer, sin borrar el gasto",function(){
+      var nuevo=JSON.parse(JSON.stringify(m));nuevo.extra=Object.assign({},nuevo.extra,{reponer:false});delete nuevo.extra.rid;
+      hacerVarios([{t:"del",id:m.id},{t:"add",mov:nuevo}]);toast("Quitado de Por reponer (el gasto sigue apuntado)");}));
+    acc.appendChild(botonSeguro("Borrar gasto","Borrar del todo el gasto "+(m.nota||""),function(){quitar(m.id);toast("Gasto borrado");}));
+    card.appendChild(acc);
+    izq.style.cursor="pointer";izq.setAttribute("role","button");izq.tabIndex=0;izq.addEventListener("click",function(){editar(m);});
+    box.appendChild(card);
   });
 }
 function pintarCuentas(cs,neto){
@@ -361,7 +377,13 @@ function pintarCuentas(cs,neto){
     var der=el("div","persona");
     der.appendChild(el("span","cuanto num"+(c.saldo<0?" neg":c.saldo>0?" pos":""),eur.format(Math.abs(c.saldo))));
     if(c.saldo!==0){var b=el("button","btn small","Saldar");b.type="button";b.setAttribute("aria-label","Saldar cuentas con "+c.nombre);b.addEventListener("click",function(){abrirSal(c);});der.appendChild(b);}
-    r.appendChild(der);card.appendChild(r);box.appendChild(card);
+    r.appendChild(der);card.appendChild(r);
+    var acc=el("div","sobbtns");
+    var bv=el("button","btn small","Cambiar");bv.type="button";bv.setAttribute("aria-label","Cambiar o borrar cuentas con "+c.nombre);
+    bv.addEventListener("click",function(){abrirSal(c,"ver");});acc.appendChild(bv);
+    acc.appendChild(botonSeguro("Quitar","Quitar a "+c.nombre+" (dejar las cuentas en paz)",function(){
+      S.editando=null;apuntar({tipo:"saldo",importe:r2(-c.saldo),sobre:"",nota:"Cuentas cerradas con "+c.nombre,fecha:hoyStr(),extra:{persona:c.nombre,dir:"ajuste"}});}));
+    card.appendChild(acc);box.appendChild(card);
     izq.style.cursor="pointer";izq.setAttribute("role","button");izq.tabIndex=0;izq.setAttribute("aria-label","Ver y cambiar cuentas con "+c.nombre);
     izq.addEventListener("click",function(){abrirSal(c,"ver");});
     izq.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();abrirSal(c,"ver");}});
@@ -698,6 +720,7 @@ function abrirSal(c,modo){
   var sel=$("salSobre");sel.textContent="";
   porTipo("gasto").concat(porTipo("ahorro")).concat(porTipo("viaje")).forEach(function(x){var o=el("option",null,x.nombre);o.value=x.id;sel.appendChild(o);});
   if(S.ultimo&&sobrePorId(S.ultimo))sel.value=S.ultimo;
+  $("salRenWrap").hidden=!c.nombre;$("salRen").value=c.nombre||"";
   pintarSalHist();pintarSalForm();
   $("vSal").classList.add("on");setTimeout(function(){(c.nombre?$("salPantalla"):$("salPersona")).focus();},50);
 }
@@ -721,6 +744,17 @@ function pintarSalHist(){
       else{x.dataset.ok="1";x.textContent="¿Seguro?";setTimeout(function(){if(x.isConnected){delete x.dataset.ok;x.textContent="Borrar";}},4000);}});
     fila.appendChild(b);fila.appendChild(x);box.appendChild(fila);
   });
+}
+function renombrarPersona(viejo,nuevo){
+  var kv=clavePersona(viejo),ops=[];
+  movsDePersona(viejo).forEach(function(m){
+    var c=JSON.parse(JSON.stringify(m)),e=c.extra||{};
+    if(e.persona&&clavePersona(e.persona)===kv)e.persona=nuevo;
+    if(e.comp){if(e.comp.persona&&clavePersona(e.comp.persona)===kv)e.comp.persona=nuevo;
+      if(Array.isArray(e.comp.personas))e.comp.personas=e.comp.personas.map(function(x){return clavePersona(x)===kv?nuevo:x;});}
+    c.sobreNombre=nombreMov(c);ops.push({t:"del",id:m.id},{t:"add",mov:c});
+  });
+  if(ops.length)hacerVarios(ops);
 }
 function guardarSal(ev){
   ev.preventDefault();
@@ -1184,6 +1218,12 @@ Array.prototype.forEach.call(document.querySelectorAll('input[name="dir"]'),func
   if(d==="ajuste")S.imp.sal=fmtImp(Math.abs(c.saldo));else if(d==="pago"||d==="cobro")S.imp.sal=fmtImp(Math.abs(c.saldo));else S.imp.sal="";
   pintarPantalla("sal");pintarSalForm();});});
 $("bPersona").addEventListener("click",function(){abrirSal(null);});
+$("salRenBtn").addEventListener("click",function(){
+  var nuevo=$("salRen").value.trim(),viejo=S.salPersona;
+  if(!nuevo){$("salErr").textContent="Escribe el nombre nuevo.";return;}
+  if(nuevo===viejo)return;
+  renombrarPersona(viejo,nuevo);S.salPersona=nuevo;$("salTitulo").textContent="Cuentas con "+nuevo;pintarSalHist();toast("Nombre cambiado a "+nuevo);
+});
 $("proCrear").addEventListener("click",function(){botonPro(true);});
 $("proEntrar").addEventListener("click",function(){botonPro(false);});
 $("proSalir").addEventListener("click",function(){Pro.desactivar();pintarPro();});

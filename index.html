@@ -141,6 +141,7 @@ select,input[type=text],input[type=date]{border:1px solid var(--line);background
 .sobhead .name{font-weight:700}
 .sobcard{border-left-style:dashed}
 .sobbtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.btn.warn{background:var(--neg,#b3261e);color:#fff;border-color:transparent}
 .sobchip{border-style:dashed!important}
 .histfila{display:flex;align-items:center;gap:8px}.histfila .histrow{flex:1}
 .persona{display:flex;align-items:center;justify-content:space-between;gap:10px}
@@ -211,7 +212,7 @@ details.tabla td.r,details.tabla th.r{text-align:right;font-variant-numeric:tabu
         <div id="lSob" class="sec"></div>
       </div>
       <div class="sec">
-        <div class="sechead"><h2>Ahorro · imagin</h2></div>
+        <div class="sechead"><h2>Ahorro · imagin</h2><span class="amt num" id="ahorroTotal" style="font-weight:700"></span></div>
         <div id="lAhorro" class="grid2"></div>
       </div>
       <div class="sec" id="secViajes" hidden>
@@ -370,7 +371,9 @@ details.tabla td.r,details.tabla th.r{text-align:right;font-variant-numeric:tabu
   <div class="field"><label for="salNombre">Nombre (opcional)</label><input id="salNombre" type="text" maxlength="80" placeholder="Ej.: Bizum del coche"></div>
   <div class="err" id="salErr" role="alert"></div>
   <div class="acts"><button class="btn" type="button" id="salCancel">Cancelar</button><button class="btn primary" type="submit">Guardar</button></div>
-  <div class="field" id="salHistWrap" hidden><span class="lab">Historial (toca uno para cambiarlo)</span><div id="salHist" class="sec" style="gap:4px"></div></div>
+  <div class="field" id="salRenWrap" hidden><label for="salRen">Cambiar el nombre</label>
+    <div style="display:flex;gap:8px"><input id="salRen" type="text" maxlength="40" style="flex:1"><button class="btn small" type="button" id="salRenBtn">Cambiar</button></div></div>
+  <div class="field" id="salHistWrap" hidden><span class="lab">Historial: toca uno para cambiarlo o pulsa Borrar</span><div id="salHist" class="sec" style="gap:4px"></div></div>
 </form></div>
 
 <div class="veil" id="vExp"><div class="sheet" role="dialog" aria-labelledby="expTitulo">

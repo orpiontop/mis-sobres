@@ -51,7 +51,8 @@ function limpiaMovs(l){return (Array.isArray(l)?l:[]).filter(function(x){return 
 function limpiaRapidos(l){return (Array.isArray(l)?l:[]).filter(function(x){return x&&x.nombre&&+x.importe>0&&x.sobre;}).map(function(x){return {id:String(x.id||uid("r")),nombre:String(x.nombre),importe:r2(+x.importe),sobre:String(x.sobre),etiqueta:String(x.etiqueta||"")};}).slice(0,12);}
 function limpiaFijos(l){return (Array.isArray(l)?l:[]).filter(function(x){return x&&x.nombre&&+x.importe>0&&x.sobre&&+x.dia>=1&&+x.dia<=31;}).map(function(x){return {id:String(x.id||uid("f")),nombre:String(x.nombre),importe:r2(+x.importe),sobre:String(x.sobre),dia:Math.round(+x.dia)};}).slice(0,20);}
 function limpiaCfg(c,prev){prev=prev||S.cfg;c=c||{};return {inicio:typeof c.inicio==="number"?c.inicio:prev.inicio,cobro:typeof c.cobro==="number"?c.cobro:prev.cobro,
-  rapidos:Array.isArray(c.rapidos)?limpiaRapidos(c.rapidos):(prev.rapidos||[]),fijos:Array.isArray(c.fijos)?limpiaFijos(c.fijos):(prev.fijos||[]),cobros:limpiaCobros(c.cobros!==undefined?c.cobros:prev.cobros),reparto:limpiaReparto(c.reparto!==undefined?c.reparto:prev.reparto)};}
+  rapidos:Array.isArray(c.rapidos)?limpiaRapidos(c.rapidos):(prev.rapidos||[]),fijos:Array.isArray(c.fijos)?limpiaFijos(c.fijos):(prev.fijos||[]),cobros:limpiaCobros(c.cobros!==undefined?c.cobros:prev.cobros),reparto:limpiaReparto(c.reparto!==undefined?c.reparto:prev.reparto),
+  suma:Array.isArray(c.suma)?c.suma.map(String).slice(0,50):(c.suma===undefined&&Array.isArray(prev.suma)?prev.suma:null)};}
 function limpiaReparto(o){var r={};if(o&&typeof o==="object"&&!Array.isArray(o))Object.keys(o).forEach(function(k){var v=+o[k];if(v>0&&v<=100)r[k]=r2(v);});return r;}
 function limpiaCobros(o){var r={};if(o&&typeof o==="object"&&!Array.isArray(o))Object.keys(o).forEach(function(k){if(/^\d+$/.test(k)&&/^\d{4}-\d{2}-\d{2}$/.test(o[k]))r[k]=o[k];});return r;}
 
@@ -259,8 +260,8 @@ function pintar(){
   });
   pintarCartera();
   porTipo("cartera").forEach(function(x){tAh+=calc(x).total;});
-  var tCarp=ahorro.reduce(function(a,x){return a+calc(x).total;},0);
-  $("ahorroTotal").textContent=ahorro.length?"Total "+eur.format(tCarp):"";$("ahorroTotal").classList.toggle("neg",tCarp<0);
+  var tCarp=totalSobres();
+  $("ahorroTotal").textContent="Total "+eur.format(tCarp);$("ahorroTotal").classList.toggle("neg",tCarp<0);
   $("tTotal").textContent=eur.format(tot);
   var prox=inicioDe(ahora()+1),d=diasHasta(prox);
   $("tCobro").textContent=d<=0?"Sueldo previsto el "+corto(prox)+" · pulsa «He cobrado» cuando llegue":"Cobras el "+corto(prox)+(d===1?" (mañana)":" (en "+d+" días)");
@@ -329,6 +330,27 @@ function pintarViajes(){
     b2.addEventListener("click",function(){abrirTr("cerrar",s.id);});
     acts.appendChild(b1);acts.appendChild(b2);card.appendChild(acts);
     box.appendChild(card);
+  });
+}
+/* Qué entra en el «Total» del apartado Sobres. "__sob" = sobrantes de otros meses */
+function sumaElegible(){return porTipo("ahorro").concat(porTipo("viaje")).concat(porTipo("cartera"));}
+function sumaIds(){
+  if(Array.isArray(S.cfg.suma))return S.cfg.suma;
+  return sumaElegible().filter(function(x){return x.tipo!=="cartera"&&!/intocable/i.test(x.nombre);}).map(function(x){return x.id;});
+}
+function totalSobres(){
+  var ids=sumaIds(),t=0;
+  ids.forEach(function(id){
+    if(id==="__sob")porTipo("gasto").forEach(function(g){t+=calc(g).colchon;});
+    else{var x=sobrePorId(id);if(x&&x.tipo!=="gasto")t+=calc(x).total;}
+  });
+  return r2(t);
+}
+function pintarSumaAj(){
+  var box=$("aSumaTot");box.textContent="";var sel=sumaIds();
+  [{id:"__sob",nombre:"Sobrantes de otros meses"}].concat(sumaElegible()).forEach(function(x){
+    var l=el("label","check"),i=el("input");i.type="checkbox";i.className="asuma";i.value=x.id;i.checked=sel.indexOf(x.id)>=0;
+    l.appendChild(i);l.appendChild(document.createTextNode(" "+x.nombre));box.appendChild(l);
   });
 }
 /* Cartera: el dinero en efectivo que llevas encima */
@@ -905,7 +927,7 @@ function selColor(val,label){
 function abrirAj(){
   $("ajErr").textContent="";$("nNombre").value="";$("nMensual").value="";
   $("aCobro").value=String(S.cfg.cobro).replace(".",",");
-  $("aUrl").value=S.url;pintarPro();
+  $("aUrl").value=S.url;pintarPro();pintarSumaAj();
   try{$("aTema").value=JSON.parse(localStorage.getItem(KT)||'"auto"');}catch(e){$("aTema").value="auto";}
   $("aUrlEstado").textContent=S.url?(S.sinc?"Conectada. Última subida: "+new Date(S.sinc).toLocaleString("es-ES"):"Aún no se ha podido conectar."):"Sin conectar: los datos solo están en este dispositivo.";
   var box=$("aLista");box.textContent="";
@@ -1039,7 +1061,8 @@ function guardarAj(ev){
   cerrar("vAj");aplicarTema($("aTema").value);
   if(url!==S.url){S.url=url;S.sinc=0;S.fallo=false;grabar();}
   if(JSON.stringify(limpiaSobres(nuevos))!==JSON.stringify(S.sobres))hacer({t:"sobres",sobres:nuevos});
-  var cfg={inicio:primero(),cobro:cobro,rapidos:rap,fijos:fij,cobros:cobros(),reparto:rep};
+  var suma=Array.prototype.map.call(document.querySelectorAll(".asuma:checked"),function(i){return i.value;});
+  var cfg={inicio:primero(),cobro:cobro,rapidos:rap,fijos:fij,cobros:cobros(),reparto:rep,suma:suma};
   if(JSON.stringify(limpiaCfg(cfg))!==JSON.stringify(S.cfg))hacer({t:"cfg",cfg:cfg});
   if(ajustes.length)hacerVarios(ajustes);
   toast("Guardado");pintar();subir();aplicarFijos();

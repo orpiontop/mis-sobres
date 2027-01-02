@@ -1,0 +1,8 @@
+{
+  "id": "./", "name": "Mi agenda", "short_name": "Mi agenda", "description": "Agenda en modo libro con tareas, calendario y escritura a mano.",
+  "lang": "es", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#a8c8f5", "theme_color": "#2142a8",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

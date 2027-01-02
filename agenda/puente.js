@@ -127,14 +127,14 @@ async function entrar(crear){
 }
 // ---------- ajustes
 let claveN='';
-function pintaAj(){const s=lee('sesion'),g=cfgG();$('agQuien').textContent=s?'Has entrado como '+s.correo+'.':'';$('agGest').textContent=g?.url?'Conectado. Vale para todos tus dispositivos.':'Sin conectar. Se hace una vez, mejor desde el ordenador.';$('agPasos').open=!g?.url}
+function pintaAj(){const s=lee('sesion'),g=cfgG();$('agQuien').textContent=s?'Has entrado como '+s.correo+'.':'';$('agGest').textContent=g?.url?'Conectado. Vale para todos tus dispositivos.':'Sin conectar. Se hace una vez, mejor desde el ordenador.'}
 window.AGENDA_INICIO=()=>{
   $('agF').onsubmit=e=>{e.preventDefault();entrar(false)};$('agCrea').onclick=()=>entrar(true);
   $('agAbre').onclick=()=>{pintaAj();$('agG').textContent='';$('agAj').showModal()};$('agCierra').onclick=()=>$('agAj').close();
   $('agCopia').onclick=async()=>{const m=t=>$('agG').textContent=t;try{claveN||=cfgG()?.clave||b64(crypto.getRandomValues(new Uint8Array(24))).replace(/\W/g,'x');const t=(await(await fetch('google/Calendario.gs')).text()).replace('PON_AQUI_TU_CLAVE',claveN);$('agCod').value=t;$('agCod').hidden=false;$('agCod').select();await navigator.clipboard.writeText(t);m('Código copiado. Pégalo en Google.')}catch{m('No se ha podido copiar solo. Cópialo del cuadro.')}};
-  $('agGua').onclick=async()=>{const u=$('agUrl').value.trim(),m=t=>$('agG').textContent=t;
+  $('agGua').onclick=async()=>{const[u,cl]=$('agUrl').value.trim().split('#'),m=t=>$('agG').textContent=t;
     if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u))return m('La dirección empieza por https://script.google.com/macros/s/ y acaba en /exec.');
-    const clave=claveN||cfgG()?.clave;if(!clave)return m('Primero copia el código con el botón de arriba.');
+    const clave=cl||claveN||cfgG()?.clave;if(!clave)return m('Primero copia el código con el botón de arriba.');
     m('Probando…');try{const r=await script({accion:'calendarios'},{url:u,clave});await ref('G','cfg').set({url:u,clave});m('Conectado: '+r.calendarios.length+' calendarios.');reparte();pintaAj();$('act').click()}
     catch(e){m(e.code==='needs_reauth'?'Ese script tiene otra clave. Copia el código otra vez, pégalo y vuelve a implementarlo.':e.code==='tool_error'?'El script ha fallado. Revisa que aceptaste los permisos.':'No contesta. Revisa que en «Quién tiene acceso» pusiste «Cualquier usuario».')}};
   $('agRegla').onclick=async()=>{try{await navigator.clipboard.writeText($('agRC').textContent);$('agG').textContent='Regla copiada.'}catch{}};
